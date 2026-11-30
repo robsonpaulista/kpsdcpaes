@@ -18,7 +18,7 @@ import {
 } from "@/components/shared/CockpitUi";
 import { useFactoryRole } from "@/hooks/useFactoryRole";
 
-type SettingsNeed = "viewSettings" | "syncIntegration";
+type SettingsNeed = "viewSettings" | "syncIntegration" | "manageUsers";
 
 type SettingsLink = {
   href: string;
@@ -68,6 +68,14 @@ const LINKS: ReadonlyArray<SettingsLink> = [
     description: "Perfis em factory_users — ADMIN atribui papéis.",
     icon: Users,
     need: "viewSettings",
+    group: "access",
+  },
+  {
+    href: "/app/settings/audit",
+    title: "Auditoria de acesso",
+    description: "Quem abriu cada tela, trocou de aba ou tentou imprimir/copiar.",
+    icon: Shield,
+    need: "manageUsers",
     group: "access",
   },
   {

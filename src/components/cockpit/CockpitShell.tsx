@@ -20,6 +20,7 @@ import {
   ShieldCheck,
   Wrench,
 } from "lucide-react";
+import { AuditGuard } from "@/components/auth/AuditGuard";
 import { AuthGate } from "@/components/auth/AuthGate";
 import { ConnectionBadge } from "@/components/shared/ConnectionBadge";
 import {
@@ -419,6 +420,7 @@ export function CockpitShell({ children }: { children: React.ReactNode }) {
   return (
     <AuthGate label="DC Pães · Cockpit">
       <FactoryRoleProvider>
+        <AuditGuard />
         <CockpitPageTitleProvider>
           <CockpitShellInner>{children}</CockpitShellInner>
         </CockpitPageTitleProvider>

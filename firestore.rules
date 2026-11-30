@@ -186,6 +186,17 @@ service cloud.firestore {
       allow write: if canManageEquipment();
     }
 
+    /**
+     * Auditoria de acesso — qualquer usuário com perfil grava os próprios eventos;
+     * ninguém edita nem apaga; leitura só ADMIN.
+     */
+    match /factory_audit_logs/{docId} {
+      allow read: if isAdmin();
+      allow create: if hasActiveProfile()
+        && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
     /** Tempos padrão por etapa (configurados em Estações) */
     match /factory_process_settings/{docId} {
       allow read: if hasActiveProfile();

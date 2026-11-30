@@ -1,5 +1,6 @@
 "use client";
 
+import { AuditGuard } from "@/components/auth/AuditGuard";
 import { AuthGate } from "@/components/auth/AuthGate";
 import { AccessDeniedNote } from "@/components/access/AccessDeniedNote";
 import { BrandMark } from "@/components/shared/BrandMark";
@@ -127,6 +128,7 @@ export default function FloorLayout({
   return (
     <AuthGate label="DC Pães · Chão de fábrica">
       <FactoryRoleProvider>
+        <AuditGuard />
         <StationProvider>
           <OperatorProvider>
             <FloorChrome>{children}</FloorChrome>

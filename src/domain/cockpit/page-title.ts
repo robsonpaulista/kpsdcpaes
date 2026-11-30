@@ -58,6 +58,7 @@ const PAGE_TITLES: ReadonlyArray<{ match: (path: string) => boolean; title: stri
   },
   { match: (p) => p.startsWith("/app/settings/qa"), title: "QA · Cenários MVP" },
   { match: (p) => p.startsWith("/app/settings/users"), title: "Usuários" },
+  { match: (p) => p.startsWith("/app/settings/audit"), title: "Auditoria de acesso" },
   { match: (p) => p.startsWith("/app/settings/roles"), title: "Papéis" },
   { match: (p) => p.startsWith("/app/settings"), title: "Configurações" },
   { match: (p) => p.startsWith("/app/floor"), title: "Chão de fábrica" },
