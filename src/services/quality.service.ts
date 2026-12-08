@@ -40,10 +40,12 @@ export interface CreateIncidentInput {
  */
 export async function listQualityLossSignals(
   db: Firestore,
+  /** Evita reler as ocorrências quando o chamador já as carregou. */
+  preloadedIncidents?: QualityIncident[],
 ): Promise<QualityLossSignal[]> {
   const [lossSteps, incidents] = await Promise.all([
     listStepRunsWithLoss(db),
-    listQualityIncidents(db),
+    preloadedIncidents ?? listQualityIncidents(db),
   ]);
 
   const byStepRun = new Map<string, QualityIncident>();
@@ -71,6 +73,7 @@ export async function listQualityLossSignals(
       productionOrderId: lot.productionOrderId,
       productId: lot.productId,
       stepType: step.stepType,
+      stationId: step.stationId,
       lossQuantity: step.lossQuantity ?? 0,
       lossReason: step.lossReason,
       outputQuantity: step.outputQuantity,

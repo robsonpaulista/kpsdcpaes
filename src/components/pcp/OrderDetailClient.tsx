@@ -1,30 +1,50 @@
 "use client";
 
-import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { CircleCheck } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { MapProductPanel } from "@/components/pcp/MapProductPanel";
-import { ReleaseOrderButton } from "@/components/pcp/ReleaseOrderButton";
-import { LotQrLabel } from "@/components/shared/LotQrLabel";
-import { CockpitPageHeader } from "@/components/shared/CockpitUi";
-import { stepTypeLabel } from "@/domain/production/process-route";
+import { ProductionConfigurationCard } from "@/components/pcp/ProductionConfigurationCard";
+import { ProductionFlowStepper } from "@/components/pcp/ProductionFlowStepper";
+import { ProductionLotsCard } from "@/components/pcp/ProductionLotsCard";
 import {
-  integrationStatusLabel,
-  lotStatusLabel,
-  productionStatusLabel,
-  stepStatusLabel,
-} from "@/lib/labels/production-status";
-import { formatDateBr } from "@/lib/format/date";
-import { getFirestoreDb, isFirebaseConfigured } from "@/lib/firebase/client";
+  ProductionOrderHeader,
+  ProductionOrderSummary,
+} from "@/components/pcp/ProductionOrderHeader";
+import { LotQrLabel } from "@/components/shared/LotQrLabel";
+import { useCockpitPageTitle } from "@/hooks/useCockpitPageTitle";
 import { useFactoryLiveReload } from "@/hooks/useFactoryLiveReload";
-import { getProductionOrder } from "@/repositories/orders.repository";
+import { getFirestoreDb, isFirebaseConfigured } from "@/lib/firebase/client";
 import { listLotsByOrder } from "@/repositories/lots.repository";
+import { getProductionOrder } from "@/repositories/orders.repository";
 import { getProductById } from "@/repositories/products.repository";
 import type { ProductionLot, ProductionOrder, Product } from "@/types/production";
+import "./pcp.css";
+
+function DetailSkeleton() {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Carregando OP">
+      <div className="h-24 animate-pulse rounded-[14px] bg-[var(--factory-neutral-bg)]/60" />
+      <div className="grid gap-3 sm:grid-cols-3">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <div
+            key={i}
+            className="h-[88px] animate-pulse rounded-[14px] border border-[var(--factory-border)] bg-[var(--factory-surface)]"
+          />
+        ))}
+      </div>
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-12">
+        <div className="h-[260px] animate-pulse rounded-[14px] border border-[var(--factory-border)] bg-[var(--factory-surface)] xl:col-span-4" />
+        <div className="h-[260px] animate-pulse rounded-[14px] border border-[var(--factory-border)] bg-[var(--factory-surface)] xl:col-span-4" />
+        <div className="h-[260px] animate-pulse rounded-[14px] border border-[var(--factory-border)] bg-[var(--factory-surface)] md:col-span-2 xl:col-span-4" />
+      </div>
+    </div>
+  );
+}
 
 export function OrderDetailClient({
   orderId,
   backHref = "/app/pcp",
-  backLabel = "Ordens",
+  backLabel = "Programação",
 }: {
   orderId: string;
   backHref?: string;
@@ -33,41 +53,68 @@ export function OrderDetailClient({
   const [order, setOrder] = useState<ProductionOrder | null>(null);
   const [product, setProduct] = useState<Product | null>(null);
   const [lots, setLots] = useState<ProductionLot[]>([]);
+  const [selectedLotId, setSelectedLotId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async (opts?: { silent?: boolean }) => {
-    if (!opts?.silent) setLoading(true);
-    try {
-      if (!isFirebaseConfigured()) throw new Error("Firebase não configurado.");
-      const db = getFirestoreDb();
-      const o = await getProductionOrder(db, orderId);
-      if (!o) throw new Error("OP não encontrada.");
-      setOrder(o);
-      if (o.productId) {
-        setProduct(await getProductById(db, o.productId));
-      } else {
-        setProduct(null);
+  useCockpitPageTitle(
+    order ? `OP ${order.externalOrderNumber}` : "PCP / Programação",
+  );
+
+  const load = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      if (!opts?.silent) setLoading(true);
+      try {
+        if (!isFirebaseConfigured()) throw new Error("Firebase não configurado.");
+        const db = getFirestoreDb();
+        const o = await getProductionOrder(db, orderId);
+        if (!o) throw new Error("OP não encontrada.");
+        setOrder(o);
+        if (o.productId) {
+          setProduct(await getProductById(db, o.productId));
+        } else {
+          setProduct(null);
+        }
+        // Ordem estável (criação) — a API não garante ordenação.
+        const list = await listLotsByOrder(db, o.id);
+        setLots(
+          [...list].sort(
+            (a, b) =>
+              a.createdAt.localeCompare(b.createdAt) ||
+              a.lotCode.localeCompare(b.lotCode),
+          ),
+        );
+        setError(null);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Erro ao carregar OP");
+      } finally {
+        setLoading(false);
       }
-      setLots(await listLotsByOrder(db, o.id));
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao carregar OP");
-    } finally {
-      setLoading(false);
-    }
-  }, [orderId]);
+    },
+    [orderId],
+  );
 
   useEffect(() => {
     void load();
   }, [load]);
 
   useFactoryLiveReload(load);
-  if (loading) {
-    return <p className="text-sm text-dc-text-secondary">Carregando OP…</p>;
-  }
+
+  // Mantém o lote selecionado; se sumir (ou ainda não houver), usa o primeiro.
+  const selectedLot = useMemo(
+    () =>
+      lots.find((l) => l.id === selectedLotId) ?? lots[0] ?? null,
+    [lots, selectedLotId],
+  );
+
+  if (loading) return <DetailSkeleton />;
+
   if (error || !order) {
-    return <p className="text-sm text-danger">{error ?? "OP não encontrada"}</p>;
+    return (
+      <p role="alert" className="text-sm text-[var(--factory-danger)]">
+        {error ?? "OP não encontrada"}
+      </p>
+    );
   }
 
   const snapshot = order.externalSnapshot as
@@ -83,66 +130,28 @@ export function OrderDetailClient({
     order.productionStatus === "COMPLETED";
 
   return (
-    <div className="space-y-6">
-      <div>
-        <Link
-          href={backHref}
-          className="text-sm font-semibold text-dc-text-secondary transition hover:text-dc-text"
-        >
-          ← {backLabel}
-        </Link>
-        <CockpitPageHeader
-          eyebrow="Ordem de produção"
-          title={`OP ${order.externalOrderNumber}`}
-          description={productName}
-        />
-      </div>
+    <div className="space-y-4">
+      <ProductionOrderHeader
+        order={order}
+        productName={productName}
+        imageUrl={product?.imageUrl}
+        backHref={backHref}
+        backLabel={backLabel}
+      />
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="dc-panel p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-dc-text-muted">
-            Quantidade planejada
-          </p>
-          <p className="dc-metric mt-2">
-            {order.plannedQuantity?.toLocaleString("pt-BR")} un.
-          </p>
-          <p className="mt-2 text-xs text-dc-text-muted">ORIGEM: GESTOR</p>
-        </div>
-        <div className="dc-panel p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-dc-text-muted">
-            Data
-          </p>
-          <p className="dc-metric mt-2 tabular-nums">
-            {formatDateBr(order.productionDate)}
-          </p>
-          <p className="mt-2 text-xs text-dc-text-muted">ORIGEM: GESTOR</p>
-        </div>
-        <div className="dc-panel p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-dc-text-muted">
-            Status
-          </p>
-          <p
-            className={`mt-2 text-lg font-semibold ${
-              order.productionStatus === "COMPLETED"
-                ? "text-success"
-                : order.productionStatus === "IN_PROGRESS"
-                  ? "text-dc-orange"
-                  : "text-dc-text"
-            }`}
-          >
-            {productionStatusLabel(order.productionStatus)}
-          </p>
-          <p className="mt-2 text-xs text-dc-text-muted">
-            Integração: {integrationStatusLabel(order.integrationStatus)}
-          </p>
-        </div>
-      </div>
+      <ProductionOrderSummary order={order} />
 
       {order.productionStatus === "COMPLETED" ? (
-        <div className="rounded-[14px] border border-success/30 bg-success/5 p-4 text-sm text-dc-text">
+        <p className="flex items-center gap-2 rounded-[14px] border border-[color-mix(in_srgb,var(--factory-success)_30%,var(--factory-border))] bg-[var(--factory-success-bg)] px-4 py-3 text-sm font-medium text-[var(--factory-text-primary)]">
+          <CircleCheck
+            className="size-4 shrink-0 text-[var(--factory-success)]"
+            strokeWidth={2}
+            aria-hidden
+          />
           Ordem concluída — todos os lotes desta OP finalizaram o fluxo.
-        </div>
+        </p>
       ) : null}
+
       {needsMapping ? (
         <MapProductPanel
           sourceSystem={order.sourceSystem}
@@ -150,89 +159,57 @@ export function OrderDetailClient({
           externalProductName={snapshot?.externalProductName}
           onMapped={() => void load()}
         />
-      ) : (
-        <div className="dc-panel p-5">
-          <h2 className="text-sm font-semibold tracking-tight">Configuração de produção</h2>
-          <p className="mt-1 text-sm text-dc-text-secondary">
-            Batidas informadas: {order.numberOfBatches ?? "—"} · Peso/massa:{" "}
-            {order.massWeightKg ?? "—"} kg (espelho/config — relação batida↔lote
-            ainda aberta)
-          </p>
-          <div className="mt-4">
-            {alreadyReleased ? (
-              <p
-                className={`text-sm ${
-                  order.productionStatus === "COMPLETED"
-                    ? "text-success"
-                    : "text-success"
-                }`}
-              >
-                {order.productionStatus === "COMPLETED"
-                  ? "OP concluída"
-                  : "OP liberada"}
-                {lots[0] ? (
-                  <>
-                    {" "}
-                    · lote{" "}
-                    <strong className="tabular-nums">{lots[0].lotCode}</strong>
-                  </>
-                ) : null}
-              </p>
-            ) : (
-              <ReleaseOrderButton
-                orderId={order.id}
-                disabled={order.productionStatus === "CANCELLED"}
-                disabledReason={
-                  order.productionStatus === "CANCELLED"
-                    ? "OP cancelada não pode ser liberada."
-                    : undefined
-                }
-                onReleased={() => void load()}
-              />
-            )}
-          </div>
-        </div>
-      )}
-
-      <div className="rounded-[14px] border border-dc-border bg-dc-surface p-5">
-        <h2 className="text-sm font-semibold">Lotes</h2>
-        {lots.length === 0 ? (
-          <p className="mt-2 text-sm text-dc-text-secondary">
-            Nenhum lote ainda. Liberar a OP cria a primeira execução.
-          </p>
-        ) : (
-          <ul className="mt-3 space-y-2">
-            {lots.map((lot) => (
-              <li
-                key={lot.id}
-                className="flex items-center justify-between text-sm"
-              >
-                <Link
-                  href={`/app/cockpit/production/lots/${lot.id}`}
-                  className="font-semibold tabular-nums text-dc-orange"
-                >
-                  {lot.lotCode}
-                </Link>
-                <span className="text-dc-text-secondary">
-                  {lotStatusLabel(lot.status)}
-                  {lot.currentStep ? ` · ${stepTypeLabel(lot.currentStep)}` : ""}
-                  {lot.currentStepStatus && lot.status !== "COMPLETED"
-                    ? ` · ${stepStatusLabel(lot.currentStepStatus)}`
-                    : null}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      {lots[0] ? (
-        <LotQrLabel
-          lotCode={lots[0].lotCode}
-          productName={product?.name}
-          orderNumber={order?.externalOrderNumber}
-        />
       ) : null}
+
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-12">
+        <div className="xl:col-span-4">
+          <ProductionConfigurationCard
+            order={order}
+            lots={lots}
+            needsMapping={needsMapping}
+            alreadyReleased={alreadyReleased}
+            onReleased={() => void load()}
+          />
+        </div>
+
+        <div className="xl:col-span-4">
+          <ProductionLotsCard
+            lots={lots}
+            selectedLotId={selectedLot?.id ?? null}
+            onSelect={setSelectedLotId}
+          />
+        </div>
+
+        {/* Etiqueta: lateral direita, ocupa a altura das duas linhas (xl). */}
+        <div className="md:col-span-2 xl:col-span-4 xl:row-span-2">
+          {selectedLot ? (
+            <div className="mx-auto h-full max-w-md xl:max-w-none">
+              <LotQrLabel
+                variant="card"
+                lotCode={selectedLot.lotCode}
+                productName={product?.name}
+                orderNumber={order.externalOrderNumber}
+              />
+            </div>
+          ) : (
+            <section
+              aria-label="Etiqueta do lote"
+              className="pcp-card flex h-full min-h-[200px] flex-col items-center justify-center px-5 py-8 text-center"
+            >
+              <h2 className="font-display text-[15px] font-bold tracking-tight text-[var(--factory-text-primary)]">
+                Etiqueta do lote
+              </h2>
+              <p className="mt-1 max-w-[16rem] text-[13px] text-[var(--factory-text-secondary)]">
+                A etiqueta com QR Code fica disponível após a criação do lote.
+              </p>
+            </section>
+          )}
+        </div>
+
+        <div className="md:col-span-2 xl:col-span-8">
+          <ProductionFlowStepper lot={selectedLot} />
+        </div>
+      </div>
     </div>
   );
 }

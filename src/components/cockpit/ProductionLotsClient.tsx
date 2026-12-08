@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { stepTypeLabel } from "@/domain/production/process-route";
 import { ProductionListFiltersPanel } from "@/components/cockpit/ProductionListFilters";
+import { ProductionRecordsSubnav } from "@/components/cockpit/ProductionRecordsSubnav";
 import { ProductThumbnail } from "@/components/shared/ProductThumbnail";
-import { CockpitPageHeader } from "@/components/shared/CockpitUi";
 import {
   Alert,
   Button,
@@ -14,6 +14,7 @@ import {
   StatusBadge,
   type StatusTone,
 } from "@/components/ui";
+import { useCockpitPageTitle } from "@/hooks/useCockpitPageTitle";
 import { useFactoryLiveReload } from "@/hooks/useFactoryLiveReload";
 import { getFirestoreDb, isFirebaseConfigured } from "@/lib/firebase/client";
 import { lotStatusLabel } from "@/lib/labels/production-status";
@@ -50,6 +51,7 @@ function lotTone(status: LotStatus): StatusTone {
  * Doc 02 §29 — lotes e estado atual.
  */
 export function ProductionLotsClient() {
+  useCockpitPageTitle("Produção", "Desempenho e execução industrial");
   const [lots, setLots] = useState<ProductionLot[]>([]);
   const [catalog, setCatalog] = useState<Product[]>([]);
   const [productNames, setProductNames] = useState<Record<string, string>>({});
@@ -145,16 +147,12 @@ export function ProductionLotsClient() {
 
   return (
     <div className="space-y-5">
-      <CockpitPageHeader
-        eyebrow="Execução"
-        title="Lotes"
-        description="Estado atual de cada lote · concluídos no Histórico"
-        actions={
-          <Button variant="secondary" size="sm" onClick={() => void load()}>
-            Atualizar
-          </Button>
-        }
-      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <ProductionRecordsSubnav />
+        <Button variant="secondary" size="sm" onClick={() => void load()}>
+          Atualizar
+        </Button>
+      </div>
 
       <SegmentedControl
         activeId={statusFilter}

@@ -27,6 +27,7 @@ Conecta planejamento (OP do sistema gestor), execução, acompanhamento e inteli
 
 | Doc | Conteúdo |
 |-----|----------|
+| [Visão · Funções e conceitos](docs/VISAO-FUNCOES-CONCEITOS.md) | O que o sistema é, fluxo, módulos e papéis (visão atual) |
 | [00 — Master README](docs/00-MASTER-README.md) | Visão mestre, Design System, regras estruturais |
 | [01 — Product Vision & Principles](docs/01-PRODUCT-VISION.md) | North Star, personas, domínios, Firebase, critérios de aprovação |
 | [02 — Information Architecture](docs/02-INFORMATION-ARCHITECTURE.md) | Shells, rotas, mapa de telas, Floor/Cockpit/Display |

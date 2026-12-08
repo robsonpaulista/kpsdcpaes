@@ -16,6 +16,8 @@ export const COLLECTIONS = {
   equipmentMaintenance: "factory_equipment_maintenance",
   lossReasons: "factory_loss_reasons",
   processSettings: "factory_process_settings",
+  /** Calibração compartilhada do Monitor Digital (layout + animações). */
+  monitorSettings: "factory_monitor_settings",
   auditLogs: "factory_audit_logs",
   integrationRuns: "factory_integration_runs",
   integrationState: "factory_integration_state",

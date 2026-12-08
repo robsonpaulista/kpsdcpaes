@@ -2,35 +2,62 @@
 
 import { useMemo } from "react";
 import { usePathname } from "next/navigation";
-import { SegmentedControl } from "@/components/ui";
+import {
+  CalendarDays,
+  ChartNoAxesCombined,
+  CircleStop,
+  Monitor,
+} from "lucide-react";
+import {
+  FactoryModuleNavigation,
+  type FactoryModuleNavItem,
+} from "@/components/factory/FactoryModuleNavigation";
 
-const ITEMS: ReadonlyArray<{ href: string; label: string; exact?: boolean }> = [
-  { href: "/app/equipment", label: "Painel", exact: true },
-  { href: "/app/equipment/overview", label: "Indicadores" },
-  { href: "/app/equipment/maintenance", label: "Manutenções" },
-  { href: "/app/equipment/downtime", label: "Paradas" },
+const ITEMS: ReadonlyArray<FactoryModuleNavItem> = [
+  {
+    id: "monitor",
+    href: "/app/equipment",
+    label: "Monitor operacional",
+    icon: Monitor,
+    exact: true,
+  },
+  {
+    id: "indicators",
+    href: "/app/equipment/overview",
+    label: "Indicadores",
+    icon: ChartNoAxesCombined,
+  },
+  {
+    id: "maintenance",
+    href: "/app/equipment/maintenance",
+    label: "Manutenções",
+    icon: CalendarDays,
+  },
+  {
+    id: "downtime",
+    href: "/app/equipment/downtime",
+    label: "Paradas",
+    icon: CircleStop,
+  },
 ];
+
+function resolveActiveId(pathname: string): string {
+  if (pathname.startsWith("/app/equipment/overview")) return "indicators";
+  if (pathname.startsWith("/app/equipment/maintenance")) return "maintenance";
+  if (pathname.startsWith("/app/equipment/downtime")) return "downtime";
+  if (pathname === "/app/equipment") return "monitor";
+  return "";
+}
 
 export function EquipmentSubnav() {
   const pathname = usePathname();
-
-  const activeId = useMemo(() => {
-    const match = ITEMS.find((item) =>
-      item.exact
-        ? pathname === item.href
-        : pathname === item.href || pathname.startsWith(`${item.href}/`),
-    );
-    return match?.href ?? "";
-  }, [pathname]);
+  const activeId = useMemo(() => resolveActiveId(pathname), [pathname]);
 
   return (
-    <SegmentedControl
+    <FactoryModuleNavigation
+      items={ITEMS}
       activeId={activeId}
-      items={ITEMS.map((item) => ({
-        id: item.href,
-        label: item.label,
-        href: item.href,
-      }))}
+      aria-label="Navegação de Equipamentos"
     />
   );
 }

@@ -13,6 +13,7 @@ import {
   FileBarChart2,
   LayoutDashboard,
   Link2,
+  LogOut,
   Package,
   PanelLeftClose,
   PanelLeftOpen,
@@ -22,12 +23,13 @@ import {
 } from "lucide-react";
 import { AuditGuard } from "@/components/auth/AuditGuard";
 import { AuthGate } from "@/components/auth/AuthGate";
-import { ConnectionBadge } from "@/components/shared/ConnectionBadge";
+import { FactoryLiveIndicator } from "@/components/factory/FactoryLiveIndicator";
+import { FactorySyncStamp } from "@/components/factory/FactorySyncStamp";
 import {
   resolveCockpitPageTitle,
-  formatCockpitTopbarTitle,
 } from "@/domain/cockpit/page-title";
-import { formatLiveStamp } from "@/domain/cockpit/format-dashboard";
+import { COCKPIT_PLANT } from "@/domain/cockpit/plant-context";
+import { formatHeaderDateTime } from "@/domain/cockpit/format-dashboard";
 import { FactoryRoleProvider, useFactoryRole } from "@/hooks/useFactoryRole";
 import {
   CockpitPageTitleProvider,
@@ -164,7 +166,7 @@ function CockpitShellInner({ children }: { children: React.ReactNode }) {
 
   const [collapsed, setCollapsed] = useState(false);
   const [ready, setReady] = useState(false);
-  const [stamp, setStamp] = useState(() => formatLiveStamp());
+  const [stamp, setStamp] = useState(() => formatHeaderDateTime());
 
   useEffect(() => {
     const pref = readCollapsedPreference();
@@ -186,7 +188,7 @@ function CockpitShellInner({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const id = window.setInterval(() => setStamp(formatLiveStamp()), 30_000);
+    const id = window.setInterval(() => setStamp(formatHeaderDateTime()), 30_000);
     return () => window.clearInterval(id);
   }, []);
 
@@ -208,10 +210,12 @@ function CockpitShellInner({ children }: { children: React.ReactNode }) {
 
   const expanded = ready ? !collapsed : true;
   const initials = userInitials(user?.email);
-  const pageTitleOverride = useCockpitPageTitleState().pageTitle;
-  const pageTitle = formatCockpitTopbarTitle(
-    pageTitleOverride ?? resolveCockpitPageTitle(pathname),
-  );
+  const { pageTitle: pageTitleOverride, pageSubtitle: pageSubtitleOverride } =
+    useCockpitPageTitleState();
+  const pageTitle =
+    pageTitleOverride ?? resolveCockpitPageTitle(pathname);
+  const headerSubtitle =
+    pageSubtitleOverride ?? `${COCKPIT_PLANT.shiftLabel} · ${stamp}`;
 
   function renderNav(items: ReadonlyArray<NavItem>) {
     return items.map((item) => {
@@ -225,7 +229,7 @@ function CockpitShellInner({ children }: { children: React.ReactNode }) {
           data-active={active ? "true" : "false"}
           className="dc-sidebar-nav-item"
         >
-          <Icon className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
+          <Icon className="size-[18px] shrink-0" strokeWidth={1.75} aria-hidden />
           {expanded ? (
             <span className="truncate">{item.label}</span>
           ) : (
@@ -239,27 +243,50 @@ function CockpitShellInner({ children }: { children: React.ReactNode }) {
   return (
     <div className="dc-app-bg flex h-dvh overflow-hidden">
       <aside
+        id="dc-cockpit-sidebar"
         className="dc-sidebar"
         data-collapsed={expanded ? "false" : "true"}
         aria-label="Navegação do Cockpit"
       >
-        <div className="dc-sidebar-header justify-center px-2">
-          <Link
-            href="/app/cockpit"
-            className="inline-flex items-center justify-center transition hover:opacity-90"
-            title="KPS DC Pães"
+        <div
+          className={`dc-sidebar-header ${
+            expanded ? "justify-start px-4" : "justify-center px-2"
+          }`}
+        >
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            className={`inline-flex items-center rounded-[10px] transition hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--factory-brand)] ${
+              expanded ? "gap-3" : "justify-center"
+            }`}
+            title={expanded ? "Recolher menu" : "Expandir menu"}
+            aria-label={expanded ? "Recolher menu" : "Expandir menu"}
+            aria-expanded={expanded}
+            aria-controls="dc-cockpit-sidebar"
           >
             <Image
-              src="/brand/logomarca-white.png"
-              alt="DC Pães"
-              width={expanded ? 56 : 36}
-              height={expanded ? 74 : 48}
+              src="/brand/logomarca.png"
+              alt=""
+              width={expanded ? 44 : 32}
+              height={expanded ? 58 : 42}
               className={
-                expanded ? "h-11 w-auto object-contain" : "h-8 w-auto object-contain"
+                expanded
+                  ? "h-10 w-auto object-contain"
+                  : "h-8 w-auto object-contain"
               }
               priority
             />
-          </Link>
+            {expanded ? (
+              <span className="min-w-0 text-left leading-tight">
+                <span className="block font-display text-[13px] font-extrabold tracking-[0.04em] text-[var(--factory-text-primary)]">
+                  DC PÃES
+                </span>
+                <span className="block text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--factory-text-muted)]">
+                  Factory OS
+                </span>
+              </span>
+            ) : null}
+          </button>
         </div>
 
         <nav
@@ -283,7 +310,7 @@ function CockpitShellInner({ children }: { children: React.ReactNode }) {
             title="Chão de fábrica"
             className="dc-sidebar-nav-item"
           >
-            <Factory className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
+            <Factory className="size-[18px] shrink-0" strokeWidth={1.75} aria-hidden />
             {expanded ? (
               <span className="truncate">Chão de fábrica</span>
             ) : (
@@ -293,10 +320,9 @@ function CockpitShellInner({ children }: { children: React.ReactNode }) {
         </nav>
 
         <div
-          className={`mt-auto border-t p-2 ${
+          className={`mt-auto border-t border-[var(--factory-border)] p-2 ${
             expanded ? "px-2.5" : "px-1.5"
           }`}
-          style={{ borderColor: "#4a3428" }}
         >
           <div
             className={`mb-1.5 flex items-center ${
@@ -304,21 +330,17 @@ function CockpitShellInner({ children }: { children: React.ReactNode }) {
             }`}
           >
             <span
-              className="flex size-8 shrink-0 items-center justify-center rounded-full text-[11px] font-normal text-white"
-              style={{
-                background: "#563f30",
-                border: "1px solid #4a3428",
-              }}
+              className="flex size-8 shrink-0 items-center justify-center rounded-full border border-[var(--factory-border)] bg-[var(--factory-brand-surface)] text-[11px] font-semibold text-[var(--factory-brand-dark)]"
               title={user?.email ?? "Usuário"}
             >
               {initials}
             </span>
             {expanded ? (
               <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-normal text-white">
+                <p className="truncate text-xs font-semibold text-[var(--factory-text-primary)]">
                   {user?.email?.split("@")[0] ?? "Usuário"}
                 </p>
-                <p className="truncate text-[10px] text-white">
+                <p className="truncate text-[10px] text-[var(--factory-text-muted)]">
                   {roleLabel}
                 </p>
               </div>
@@ -335,11 +357,11 @@ function CockpitShellInner({ children }: { children: React.ReactNode }) {
           >
             {expanded ? (
               <>
-                <PanelLeftClose className="size-4 shrink-0" strokeWidth={1.75} />
+                <PanelLeftClose className="size-[18px] shrink-0" strokeWidth={1.75} />
                 <span>Recolher</span>
               </>
             ) : (
-              <PanelLeftOpen className="size-4 shrink-0" strokeWidth={1.75} />
+              <PanelLeftOpen className="size-[18px] shrink-0" strokeWidth={1.75} />
             )}
           </button>
         </div>
@@ -347,12 +369,12 @@ function CockpitShellInner({ children }: { children: React.ReactNode }) {
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <header className="dc-topbar shrink-0">
-          <div className="flex min-w-0 items-center gap-2.5">
+          <div className="relative z-[1] flex min-w-0 items-center gap-2.5">
             {!expanded ? (
               <button
                 type="button"
                 onClick={toggleSidebar}
-                className="flex size-8 shrink-0 items-center justify-center rounded-[10px] border border-dc-border text-dc-text-secondary transition-colors duration-150 hover:bg-[var(--surface-2)] hover:text-dc-text min-[860px]:hidden"
+                className="flex size-8 shrink-0 items-center justify-center rounded-[10px] border border-[var(--factory-border)] bg-[var(--factory-surface)] text-[var(--factory-text-secondary)] transition-colors duration-150 hover:bg-[var(--factory-neutral-bg)] hover:text-[var(--factory-text-primary)] min-[860px]:hidden"
                 aria-label="Expandir menu"
                 title="Expandir menu"
               >
@@ -361,22 +383,18 @@ function CockpitShellInner({ children }: { children: React.ReactNode }) {
             ) : null}
             <div className="min-w-0 leading-tight">
               <p className="dc-topbar-title truncate">{pageTitle}</p>
+              <p className="dc-topbar-subtitle truncate">
+                {headerSubtitle}
+              </p>
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center justify-end gap-2 sm:gap-3">
-            <div className="hidden items-center gap-2 sm:flex">
-              <ConnectionBadge dense liveLabel />
-              <span className="font-mono text-[11px] tabular-nums text-dc-text-secondary">
-                {stamp}
-              </span>
-            </div>
-            <div className="sm:hidden">
-              <ConnectionBadge dense liveLabel />
-            </div>
+          <div className="relative z-[1] flex shrink-0 items-center justify-end gap-2 sm:gap-3">
+            <FactorySyncStamp />
+            <FactoryLiveIndicator />
             {canManageRoles ? (
               <label className="flex items-center gap-1.5">
-                <span className="hidden text-xs text-dc-text-muted md:inline">
+                <span className="hidden text-xs text-[var(--factory-text-muted)] md:inline">
                   Papel
                 </span>
                 <select
@@ -384,7 +402,7 @@ function CockpitShellInner({ children }: { children: React.ReactNode }) {
                   onChange={(e) =>
                     void setRole(e.target.value as typeof role)
                   }
-                  className="h-8 max-w-[8.5rem] rounded-[10px] border border-dc-border bg-[var(--bg)] px-2 text-xs font-medium text-dc-text outline-none focus:border-accent sm:max-w-[9.5rem]"
+                  className="h-8 max-w-[8.5rem] rounded-[10px] border border-[var(--factory-border)] bg-[var(--factory-surface)] px-2 text-xs font-medium text-[var(--factory-text-primary)] outline-none focus:border-[var(--factory-brand)] sm:max-w-[9.5rem]"
                   title="Altera factory_users (só ADMIN)"
                 >
                   {roles.map((r) => (
@@ -395,20 +413,22 @@ function CockpitShellInner({ children }: { children: React.ReactNode }) {
                 </select>
               </label>
             ) : (
-              <span className="rounded-[10px] border border-dc-border bg-[var(--bg)] px-2.5 py-1 text-[11px] font-semibold text-dc-text">
+              <span className="rounded-[10px] border border-[var(--factory-border)] bg-[var(--factory-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--factory-text-primary)]">
                 {roleLabel}
               </span>
             )}
             <button
               type="button"
               onClick={() => void handleSignOut()}
-              className="h-8 rounded-[10px] border border-dc-border bg-dc-surface px-3 text-[11px] font-semibold text-dc-text-secondary transition-colors duration-150 hover:bg-[var(--surface-2)] hover:text-dc-text"
+              className="flex h-8 items-center gap-1.5 rounded-[10px] border border-[var(--factory-border)] bg-[var(--factory-surface)] px-2.5 text-[11px] font-semibold text-[var(--factory-text-secondary)] transition-colors duration-150 hover:bg-[var(--factory-neutral-bg)] hover:text-[var(--factory-text-primary)]"
+              title="Sair"
             >
-              Sair
+              <LogOut className="size-3.5" strokeWidth={1.75} aria-hidden />
+              <span className="hidden sm:inline">Sair</span>
             </button>
           </div>
         </header>
-        <main className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-5 lg:p-7">
+        <main className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 py-5 sm:px-6 sm:py-5 lg:px-8 lg:py-6">
           {children}
         </main>
       </div>

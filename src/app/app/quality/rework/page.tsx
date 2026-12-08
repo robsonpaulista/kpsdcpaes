@@ -4,7 +4,7 @@ export default function QualityReworkPage() {
   return (
     <QualityPlaceholderClient
       title="Retrabalho"
-      description="Fluxo de retrabalho ainda aguarda definição de status e critérios com a operação."
+      description="O fluxo de retrabalho ainda aguarda a definição de status e critérios com a operação."
     />
   );
 }

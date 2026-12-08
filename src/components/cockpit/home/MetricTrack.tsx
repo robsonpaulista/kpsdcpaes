@@ -17,7 +17,7 @@ export function MetricTrack({
 }) {
   if (value == null || meta == null || meta <= 0) {
     return (
-      <div className="h-1 w-full rounded-full bg-[var(--border)]" aria-hidden />
+      <div className="h-1.5 w-full rounded-full bg-[var(--factory-border)]" aria-hidden />
     );
   }
 
@@ -40,13 +40,13 @@ export function MetricTrack({
           : "bg-[var(--muted)]";
 
   return (
-    <div className="relative h-1 w-full rounded-full bg-[var(--border)]" aria-hidden>
+    <div className="relative h-1.5 w-full rounded-full bg-[var(--factory-border)]" aria-hidden>
       <div
-        className={`absolute inset-y-0 left-0 rounded-full ${fill}`}
+        className={`absolute inset-y-0 left-0 rounded-full transition-[width] duration-300 ease-out ${fill}`}
         style={{ width: `${Math.max(4, ratio * 100)}%` }}
       />
       <span
-        className="absolute top-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--ink)] bg-[var(--surface)]"
+        className="absolute top-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--factory-text-primary)] bg-[var(--factory-surface)]"
         style={{ left: `${metaPct}%` }}
         title="Meta"
       />

@@ -1,200 +1,184 @@
 "use client";
 
-import { stepTypeLabel } from "@/domain/production/process-route";
-import type {
-  LotStepRun,
-  ProductionEvent,
-  ProductionLot,
-  ProductionOrder,
-} from "@/types/production";
-import type { QualityIncident } from "@/types/quality";
+import { Check, ChevronDown, CircleAlert } from "lucide-react";
+import { useId, useMemo, useState } from "react";
+import { OrderBadge } from "@/components/pcp/ProductionOrderStatus";
+import { summarizeAudit, type AuditInput } from "@/domain/traceability/audit";
+import "@/components/pcp/pcp.css";
+import "./traceability.css";
 
-type AuditItem = {
-  id: string;
-  label: string;
-  ok: boolean;
-  detail: string;
-};
+const COLLAPSED_ROWS = 5;
 
-function buildAuditItems(input: {
-  lot: ProductionLot;
-  order: ProductionOrder | null;
-  steps: LotStepRun[];
-  events: ProductionEvent[];
-  incidents: QualityIncident[];
-  equipmentIds: Set<string>;
-}): AuditItem[] {
-  const { lot, order, steps, events, incidents, equipmentIds } = input;
-  const completedSteps = steps.filter((s) => s.status === "COMPLETED");
-  const stepsWithEquipment = steps.filter((s) => s.equipmentId);
-  const stepsWithOperator = steps.filter((s) => s.operatorId);
-  const totalLoss = steps.reduce((sum, s) => sum + (s.lossQuantity ?? 0), 0);
+export function AuditProgressIndicator({
+  ok,
+  total,
+  ready,
+}: {
+  ok: number;
+  total: number;
+  ready: boolean;
+}) {
+  const size = 92;
+  const stroke = 8;
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const pct = total > 0 ? ok / total : 0;
+  const color = ready ? "var(--factory-success)" : "var(--factory-brand)";
 
-  return [
-    {
-      id: "op",
-      label: "OP vinculada",
-      ok: Boolean(order),
-      detail: order
-        ? `OP ${order.externalOrderNumber}`
-        : "Ordem de produção não encontrada",
-    },
-    {
-      id: "route",
-      label: "Rota snapshot",
-      ok: Boolean(lot.processRoute?.length),
-      detail: lot.processRoute?.length
-        ? `${lot.processRoute.length} etapa(s) congeladas na liberação`
-        : "Sem snapshot de rota no lote",
-    },
-    {
-      id: "steps",
-      label: "Etapas registradas",
-      ok: steps.length > 0,
-      detail:
-        steps.length > 0
-          ? `${completedSteps.length}/${steps.length} concluída(s)`
-          : "Nenhuma etapa no histórico",
-    },
-    {
-      id: "equipment",
-      label: "Equipamentos",
-      ok: stepsWithEquipment.length > 0 || equipmentIds.size > 0,
-      detail:
-        stepsWithEquipment.length > 0
-          ? `${stepsWithEquipment.length} etapa(s) com equipamento`
-          : "Nenhum equipamento vinculado às etapas",
-    },
-    {
-      id: "operators",
-      label: "Operadores",
-      ok: stepsWithOperator.length > 0,
-      detail:
-        stepsWithOperator.length > 0
-          ? `${stepsWithOperator.length} etapa(s) com operador`
-          : "Operador não registrado nas etapas",
-    },
-    {
-      id: "events",
-      label: "Linha do tempo",
-      ok: events.length > 0,
-      detail:
-        events.length > 0
-          ? `${events.length} evento(s) de execução`
-          : "Sem eventos na timeline",
-    },
-    {
-      id: "losses",
-      label: "Perdas (se houver)",
-      ok: totalLoss === 0 || steps.some((s) => (s.lossQuantity ?? 0) > 0),
-      detail:
-        totalLoss > 0
-          ? `${totalLoss.toLocaleString("pt-BR")} un. em ${steps.filter((s) => (s.lossQuantity ?? 0) > 0).length} etapa(s)`
-          : "Nenhuma perda apontada",
-    },
-    {
-      id: "incidents",
-      label: "Ocorrências (se houver)",
-      ok: incidents.length === 0 || incidents.every((i) => i.status === "RESOLVED" || !i.blocksLot),
-      detail:
-        incidents.length === 0
-          ? "Sem ocorrências"
-          : `${incidents.length} ocorrência(s) · ${
-              incidents.filter((i) => i.status === "OPEN").length
-            } aberta(s)`,
-    },
-    {
-      id: "complete",
-      label: "Lote concluído",
-      ok: lot.status === "COMPLETED",
-      detail:
-        lot.status === "COMPLETED"
-          ? "Embalagem finalizada — pronto para auditoria"
-          : lot.currentStep
-            ? `Em ${stepTypeLabel(lot.currentStep)} · ${lot.currentStepStatus ?? "—"}`
-            : "Ainda em execução",
-    },
-  ];
+  return (
+    <div
+      className="relative shrink-0"
+      style={{ width: size, height: size }}
+      role="img"
+      aria-label={`${ok} de ${total} critérios atendidos`}
+    >
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke="var(--factory-neutral-bg)"
+          strokeWidth={stroke}
+        />
+        <circle
+          className="trace-ring-value"
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke={color}
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - pct)}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        />
+      </svg>
+      <span className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="font-display text-[1.45rem] font-extrabold leading-none tabular-nums text-[var(--factory-text-primary)]">
+          {ok}/{total}
+        </span>
+        <span className="mt-0.5 text-[10px] font-semibold text-[var(--factory-text-muted)]">
+          critérios
+        </span>
+      </span>
+    </div>
+  );
 }
 
 /**
- * Painel de auditoria para QA E2E (Doc 11 §31 / §32).
- * Mostra o que já está presente no histórico do lote.
+ * Auditoria de rastreabilidade (Doc 11 §32): integridade dos registros do
+ * lote. Mantém os nove critérios oficiais — pendências aparecem primeiro.
+ * Não é aprovação sanitária nem liberação da Qualidade.
  */
-export function TraceabilityAuditPanel({
-  lot,
-  order,
-  steps,
-  events,
-  incidents,
-  equipmentIds,
-}: {
-  lot: ProductionLot;
-  order: ProductionOrder | null;
-  steps: LotStepRun[];
-  events: ProductionEvent[];
-  incidents: QualityIncident[];
-  equipmentIds: Set<string>;
-}) {
-  const items = buildAuditItems({
-    lot,
-    order,
-    steps,
-    events,
-    incidents,
-    equipmentIds,
-  });
-  const okCount = items.filter((i) => i.ok).length;
-  const requiredForMvp = items.filter((i) => i.id !== "losses" && i.id !== "incidents");
-  const mvpReady = requiredForMvp.every((i) => i.ok);
+export function TraceabilityAuditPanel(props: AuditInput) {
+  const { lot, order, steps, events, incidents, equipmentIds } = props;
+  const listId = useId();
+  const [expanded, setExpanded] = useState(false);
+  const summary = useMemo(
+    () => summarizeAudit({ lot, order, steps, events, incidents, equipmentIds }),
+    [lot, order, steps, events, incidents, equipmentIds],
+  );
+
+  const pending = summary.items.filter((i) => !i.ok);
+  const ordered = [...pending, ...summary.items.filter((i) => i.ok)];
+  const visible = expanded ? ordered : ordered.slice(0, Math.max(COLLAPSED_ROWS, pending.length));
+  const hiddenCount = ordered.length - visible.length;
 
   return (
-    <section className="rounded-[14px] border border-dc-border bg-dc-surface p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-sm font-semibold text-dc-text">
-            Auditoria E2E
+    <section
+      aria-label="Auditoria de rastreabilidade"
+      className="pcp-card pcp-enter pcp-enter-1 p-4 sm:p-5"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-display text-[1.05rem] font-bold tracking-tight text-[var(--factory-text-primary)]">
+            Auditoria de rastreabilidade
           </h2>
-          <p className="mt-1 text-xs text-dc-text-secondary">
-            Critérios do Doc 11 §32 — o que o histórico já prova neste lote.
+          <p className="text-[12px] text-[var(--factory-text-secondary)]">
+            Integridade dos registros do lote.
           </p>
-        </div>
-        <p
-          className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
-            mvpReady
-              ? "bg-success-soft text-success"
-              : "bg-warning-soft text-warning"
-          }`}
-        >
-          {okCount}/{items.length} ·{" "}
-          {mvpReady ? "Pronto para validar" : "Incompleto"}
-        </p>
-      </div>
-      <ul className="mt-4 space-y-2">
-        {items.map((item) => (
-          <li
-            key={item.id}
-            className="flex flex-wrap items-start justify-between gap-2 rounded-lg px-2 py-1.5"
-          >
-            <div className="flex items-start gap-2">
-              <span
-                className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded text-[10px] font-bold ${
-                  item.ok
-                    ? "bg-success text-white"
-                    : "border border-dc-border bg-dc-bg text-dc-text-muted"
-                }`}
-                aria-hidden
-              >
-                {item.ok ? "✓" : "·"}
+          <div className="mt-2.5">
+            <OrderBadge
+              tone={summary.mvpReady ? "success" : "warning"}
+              label={summary.mvpReady ? "Pronto para validar" : "Incompleto"}
+            />
+          </div>
+          {pending.length > 0 ? (
+            <p className="mt-2 text-[12px] text-[var(--factory-text-secondary)]">
+              {pending.length === 1 ? "Pendência: " : `${pending.length} pendências: `}
+              <span className="font-semibold text-[var(--factory-text-primary)]">
+                {pending.map((p) => p.label).join(", ")}
               </span>
-              <div>
-                <p className="text-sm font-medium text-dc-text">{item.label}</p>
-                <p className="text-xs text-dc-text-secondary">{item.detail}</p>
-              </div>
+            </p>
+          ) : null}
+        </div>
+        <AuditProgressIndicator
+          ok={summary.okCount}
+          total={summary.total}
+          ready={summary.mvpReady}
+        />
+      </div>
+
+      <ul id={listId} className="mt-4 divide-y divide-[var(--factory-border)] border-t border-[var(--factory-border)]">
+        {visible.map((item) => (
+          <li key={item.id} className="flex items-start gap-3 py-2.5">
+            <span
+              aria-hidden
+              className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-[6px] ${
+                item.ok
+                  ? "bg-[var(--factory-success)] text-white"
+                  : "bg-[var(--factory-warning-bg)] text-[var(--factory-warning)]"
+              }`}
+            >
+              {item.ok ? (
+                <Check className="size-3.5" strokeWidth={3} />
+              ) : (
+                <CircleAlert className="size-3.5" strokeWidth={2.5} />
+              )}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-[13px] font-semibold text-[var(--factory-text-primary)]">
+                {item.label}
+              </p>
+              <p className="text-[12px] text-[var(--factory-text-secondary)]">{item.detail}</p>
             </div>
+            <span
+              className="shrink-0 text-[12px] font-semibold"
+              style={{
+                color: item.ok ? "var(--factory-success)" : "var(--factory-warning)",
+              }}
+            >
+              {item.ok ? "Atendido" : "Pendente"}
+            </span>
           </li>
         ))}
       </ul>
+
+      {hiddenCount > 0 || expanded ? (
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          aria-expanded={expanded}
+          aria-controls={listId}
+          className="mt-1 inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--factory-brand-dark)] underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--factory-brand)]"
+        >
+          {expanded
+            ? "Mostrar resumo"
+            : `Consultar auditoria completa (${summary.total} critérios)`}
+          <ChevronDown
+            className={`size-4 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`}
+            strokeWidth={2}
+            aria-hidden
+          />
+        </button>
+      ) : null}
+
+      <p className="mt-3 border-t border-[var(--factory-border)] pt-3 text-[11px] leading-snug text-[var(--factory-text-muted)]">
+        Avalia a integridade dos registros de rastreabilidade. Não substitui a aprovação
+        sanitária nem a liberação da Qualidade.
+      </p>
     </section>
   );
 }

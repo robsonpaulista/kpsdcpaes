@@ -1,38 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { TriangleAlert } from "lucide-react";
+import { AlertTriangle, Layers } from "lucide-react";
+import { FactorySectionHeader } from "@/components/factory/FactorySectionHeader";
+import { FactoryStatusBadge } from "@/components/factory/FactoryStatusBadge";
+import { LotProcessProgress } from "@/components/factory/LotProcessProgress";
 import { LiveTimer } from "@/components/cockpit/home/LiveTimer";
 import { ProductThumbnail } from "@/components/shared/ProductThumbnail";
 import type { DashboardFloorRow } from "@/domain/cockpit/dashboard-types";
-
-function ProductionRail({ steps }: { steps: DashboardFloorRow["routeSteps"] }) {
-  return (
-    <div className="mt-1.5 flex min-w-0 flex-1 items-center gap-0" aria-hidden>
-      {steps.map((step, i) => (
-        <div key={step.stepType} className="flex items-center">
-          <span
-            className={`flex size-2 items-center justify-center rounded-full border ${
-              step.state === "done"
-                ? "border-[var(--good)] bg-[var(--good)]"
-                : step.state === "current"
-                  ? "border-[var(--accent)] bg-[var(--accent)]"
-                  : "border-dc-border bg-[var(--surface)]"
-            }`}
-            title={`${step.stepLabel}${step.state === "current" ? " · agora" : ""}`}
-          />
-          {i < steps.length - 1 ? (
-            <span
-              className={`h-px w-2.5 sm:w-3.5 ${
-                step.state === "done" ? "bg-[var(--good)]/50" : "bg-dc-border"
-              }`}
-            />
-          ) : null}
-        </div>
-      ))}
-    </div>
-  );
-}
 
 function statusLabel(row: DashboardFloorRow): string {
   if (row.status === "stopped") return "Parado";
@@ -64,22 +39,20 @@ function issueLabel(row: DashboardFloorRow): string | null {
   ) {
     return "Fila parada";
   }
-  if (row.timing === "ON_TIME") return "No prazo";
   return null;
 }
 
-function issueClass(row: DashboardFloorRow): string {
-  if (row.isBottleneck || row.timing === "LATE") {
-    return "text-[var(--critical)]";
-  }
+function issueTone(
+  row: DashboardFloorRow,
+): "danger" | "warning" | "success" | "neutral" {
+  if (row.isBottleneck || row.timing === "LATE") return "danger";
   if (
     row.timing === "ATTENTION" ||
     (row.status === "stopped" && (row.waitingMinutes ?? 0) >= 3)
   ) {
-    return "text-[var(--warning)]";
+    return "warning";
   }
-  if (row.timing === "ON_TIME") return "text-[var(--good)]";
-  return "text-dc-text-muted";
+  return "neutral";
 }
 
 function LotCard({ row }: { row: DashboardFloorRow }) {
@@ -93,50 +66,44 @@ function LotCard({ row }: { row: DashboardFloorRow }) {
   return (
     <Link
       href={row.href}
-      className={`flex gap-3 rounded-[12px] border bg-[var(--surface)] px-3.5 py-3 transition-colors duration-150 hover:bg-[var(--surface-2)] ${
-        row.isBottleneck || row.timing === "LATE"
-          ? "border-[var(--critical)]/35"
-          : row.status === "stopped" || row.timing === "ATTENTION"
-            ? "border-[var(--warning)]/35"
-            : "border-dc-border"
-      }`}
+      className="group flex gap-3.5 rounded-[12px] border border-[var(--factory-border)] bg-[var(--factory-surface)] px-3.5 py-3.5 transition-[border-color,background-color] duration-150 hover:border-[var(--factory-brand-light)] hover:bg-[var(--factory-header)]"
     >
-      <ProductThumbnail imageUrl={row.imageUrl} alt={row.productName} size="sm" />
+      <ProductThumbnail
+        imageUrl={row.imageUrl}
+        alt={row.productName}
+        size="md"
+        className="!size-[68px] rounded-[8px]"
+      />
       <div className="min-w-0 flex-1">
-        <div className="flex items-center justify-between gap-3">
-          <p className="min-w-0 truncate text-sm font-semibold tracking-tight text-dc-text">
-            {row.productName}
-          </p>
-          <span className="flex shrink-0 items-center gap-1.5">
-            {problem ? (
-              <TriangleAlert
-                className={`dc-alert-blink size-3.5 ${issueClass(row)}`}
-                strokeWidth={2}
-                aria-label={issue ?? "Problema"}
-              />
-            ) : null}
-            {issue ? (
-              <span
-                className={`text-[10px] font-semibold uppercase tracking-[0.08em] ${issueClass(row)}`}
-              >
-                {issue}
-              </span>
-            ) : null}
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="truncate font-display text-[14px] font-bold tracking-tight text-[var(--factory-text-primary)]">
+              {row.productName}
+            </p>
+            <p className="mt-0.5 font-mono text-[11px] tabular-nums text-[var(--factory-text-secondary)]">
+              {row.lotCode}
+              {row.plannedQuantity != null
+                ? ` · ${row.plannedQuantity.toLocaleString("pt-BR")} un.`
+                : null}
+            </p>
+          </div>
+          {issue ? (
+            <FactoryStatusBadge
+              label={issue}
+              tone={issueTone(row)}
+              icon={
+                problem ? (
+                  <AlertTriangle className="size-3" strokeWidth={2} aria-hidden />
+                ) : undefined
+              }
+            />
+          ) : null}
+        </div>
+
+        <p className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] leading-snug text-[var(--factory-text-secondary)]">
+          <span className="font-medium text-[var(--factory-text-primary)]">
+            {statusLabel(row)}
           </span>
-        </div>
-
-        <div className="mt-0.5 flex items-center gap-2">
-          <p className="shrink-0 font-mono text-[11px] tabular-nums text-dc-text-secondary">
-            {row.lotCode}
-            {row.plannedQuantity != null
-              ? ` · ${row.plannedQuantity.toLocaleString("pt-BR")} un.`
-              : null}
-          </p>
-          <ProductionRail steps={row.routeSteps} />
-        </div>
-
-        <p className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] leading-snug text-dc-text-secondary">
-          <span className="font-medium text-dc-text">{statusLabel(row)}</span>
           <span aria-hidden>·</span>
           <span className="uppercase tracking-[0.06em]">{stepLabel}</span>
           {showWaitTimer ? (
@@ -144,7 +111,7 @@ function LotCard({ row }: { row: DashboardFloorRow }) {
               <span aria-hidden>·</span>
               <LiveTimer
                 baseMinutes={row.waitingMinutes}
-                className="font-mono text-[11px] tabular-nums text-dc-text"
+                className="font-mono text-[12px] tabular-nums text-[var(--factory-text-primary)]"
               />
             </>
           ) : row.status === "running" ? (
@@ -154,6 +121,10 @@ function LotCard({ row }: { row: DashboardFloorRow }) {
             </>
           ) : null}
         </p>
+
+        <div className="mt-2.5">
+          <LotProcessProgress steps={row.routeSteps} status={row.status} />
+        </div>
       </div>
     </Link>
   );
@@ -168,40 +139,41 @@ export function FloorCard({
   activeLots: number;
   equipmentAvailable: number;
 }) {
+  const description = `${activeLots} ${activeLots === 1 ? "lote" : "lotes"} em andamento${
+    equipmentAvailable > 0
+      ? ` · ${equipmentAvailable} equipamentos disponíveis`
+      : ""
+  }`;
+
   return (
-    <section aria-label="Em produção agora">
-      <div className="mb-2.5 flex flex-wrap items-end justify-between gap-2 px-0.5">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-dc-text-muted">
-              Em produção agora
-            </h2>
-            <span className="flex items-center gap-1 text-[10px] text-dc-text-secondary">
-              <span
-                className="size-1.5 rounded-full bg-[var(--good)]"
-                aria-hidden
-              />
-              Ao vivo
-            </span>
+    <section aria-label="Produção agora" className="factory-fade-in">
+      <FactorySectionHeader
+        title="Produção agora"
+        description={description}
+        icon={Layers}
+        actions={
+          <div className="flex flex-wrap items-center gap-3">
+            <Link href="/app/floor" className="dc-link text-xs font-semibold">
+              Ver chão completo →
+            </Link>
+            {activeLots > items.length ? (
+              <Link
+                href="/app/cockpit/production"
+                className="dc-link text-xs font-semibold"
+              >
+                Ver todos os lotes →
+              </Link>
+            ) : null}
           </div>
-          <p className="mt-0.5 text-xs text-dc-text-secondary">
-            {activeLots} {activeLots === 1 ? "lote" : "lotes"} em andamento
-            {equipmentAvailable > 0
-              ? ` · ${equipmentAvailable} equipamentos disponíveis`
-              : null}
-          </p>
-        </div>
-        <Link href="/app/floor" className="dc-link text-xs font-semibold">
-          Ver chão completo →
-        </Link>
-      </div>
+        }
+      />
 
       {items.length === 0 ? (
-        <div className="rounded-[12px] border border-dc-border bg-[var(--surface)] px-4 py-4 text-sm text-dc-text-secondary">
+        <div className="rounded-[12px] border border-[var(--factory-border)] bg-[var(--factory-surface)] px-4 py-5 text-sm text-[var(--factory-text-secondary)]">
           Nenhum lote ativo no momento.
         </div>
       ) : (
-        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-2.5 lg:grid-cols-2">
           {items.map((row) => (
             <li key={row.id}>
               <LotCard row={row} />
@@ -209,17 +181,6 @@ export function FloorCard({
           ))}
         </ul>
       )}
-
-      {activeLots > items.length ? (
-        <div className="mt-2.5 text-right">
-          <Link
-            href="/app/cockpit/production"
-            className="dc-link text-xs font-semibold"
-          >
-            Ver todos os lotes →
-          </Link>
-        </div>
-      ) : null}
     </section>
   );
 }

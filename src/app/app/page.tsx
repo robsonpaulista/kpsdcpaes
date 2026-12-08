@@ -1,5 +1,10 @@
-import { redirect } from "next/navigation";
+import { CockpitShell } from "@/components/cockpit/CockpitShell";
+import { AppHomeClient } from "@/components/cockpit/AppHomeClient";
 
-export default function AppIndexRedirect() {
-  redirect("/app/cockpit");
+export default function AppHomePage() {
+  return (
+    <CockpitShell>
+      <AppHomeClient />
+    </CockpitShell>
+  );
 }

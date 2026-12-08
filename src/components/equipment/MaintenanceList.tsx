@@ -71,10 +71,10 @@ export function MaintenanceList({
     <div className="space-y-5">
       {groups.map((group) => (
         <section key={group.id}>
-          <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
+          <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--factory-text-muted)]">
             {group.title} · {group.items.length}
           </h3>
-          <ul className="divide-y divide-[var(--border)] overflow-hidden rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)]">
+          <ul className="divide-y divide-[var(--factory-border)] overflow-hidden rounded-[12px] border border-[var(--factory-border)] bg-[var(--factory-surface)]">
             {group.items.map((m) => {
               const tone = maintenanceTone(m);
               const done = m.status === "COMPLETED";
@@ -84,11 +84,11 @@ export function MaintenanceList({
                     type="button"
                     onClick={() => onSelect(m)}
                     className={cn(
-                      "flex w-full flex-wrap items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--surface-2)]",
-                      selectedId === m.id && "bg-[var(--surface-2)]",
+                      "flex w-full flex-wrap items-center gap-3 px-4 py-3 text-left transition-colors duration-150 hover:bg-[var(--factory-header)]",
+                      selectedId === m.id && "bg-[var(--factory-brand-surface)]",
                     )}
                   >
-                    <div className="w-20 shrink-0 font-mono text-xs tabular-nums text-[var(--ink-2)]">
+                    <div className="w-20 shrink-0 font-mono text-xs tabular-nums text-[var(--factory-text-secondary)]">
                       {formatDateBr(
                         done && m.completedAt
                           ? localDayKey(new Date(m.completedAt))
@@ -96,13 +96,13 @@ export function MaintenanceList({
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-[var(--ink)]">
+                      <p className="truncate text-sm font-semibold text-[var(--factory-text-primary)]">
                         {showEquipment ? (
                           <span className="font-mono">{m.equipmentCode} · </span>
                         ) : null}
                         {m.title}
                       </p>
-                      <p className="mt-0.5 truncate text-xs text-[var(--muted)]">
+                      <p className="mt-0.5 truncate text-xs text-[var(--factory-text-muted)]">
                         {maintenanceTypeLabel(m.type)}
                         {m.responsible ? ` · ${m.responsible}` : ""}
                         {done && m.durationMinutes
@@ -112,7 +112,9 @@ export function MaintenanceList({
                         {m.status === "CANCELLED" && m.cancelReason
                           ? ` · ${m.cancelReason}`
                           : ""}
-                        {done && m.servicePerformed ? ` · ${m.servicePerformed}` : ""}
+                        {done && m.servicePerformed
+                          ? ` · ${m.servicePerformed}`
+                          : ""}
                       </p>
                     </div>
                     <StatusBadge status={tone}>

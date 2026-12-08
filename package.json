@@ -10,7 +10,7 @@
     "deploy:firestore": "node scripts/deploy-firestore.mjs",
     "rules:factory-block": "node scripts/print-factory-rules-block.mjs",
     "ensure:admin": "node --env-file=.env.local scripts/ensure-temp-admin.mjs",
-    "test": "node --import tsx --test src/lib/severity/getSeverity.test.ts src/domain/cockpit/build-decisions.test.ts"
+    "test": "node --import tsx --test src/lib/severity/getSeverity.test.ts src/domain/cockpit/build-decisions.test.ts src/domain/traceability/journey.test.ts"
   },
   "dependencies": {
     "firebase": "^11.10.0",

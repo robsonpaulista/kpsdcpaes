@@ -1,0 +1,192 @@
+/* Microanimações do Monitor Digital — CSS only, sem JS por frame */
+
+.factory-motion-root {
+  --fm-intensity: 1;
+}
+
+.factory-motion-root[data-motion="off"] .fm-active {
+  animation: none !important;
+  opacity: 0 !important;
+}
+
+.factory-motion-root[data-motion="immersive"] {
+  --fm-intensity: 1.55;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .factory-motion-root .fm-active,
+  .factory-marker-pulse,
+  .factory-marker-late,
+  .factory-marker-alert,
+  .factory-output-bump {
+    animation: none !important;
+  }
+}
+
+/* —— Amassadeira: reflexo elíptico + halo —— */
+.fm-mixer-spin {
+  transform-origin: center;
+  animation: fm-mixer-spin calc(2.5s / var(--fm-intensity, 1)) linear infinite;
+  opacity: calc(0.22 * var(--fm-intensity, 1));
+}
+
+.fm-mixer-halo {
+  animation: fm-breathe calc(4s / var(--fm-intensity, 1)) ease-in-out infinite;
+  opacity: calc(0.18 * var(--fm-intensity, 1));
+}
+
+@keyframes fm-mixer-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes fm-breathe {
+  0%,
+  100% {
+    opacity: calc(0.12 * var(--fm-intensity, 1));
+  }
+  50% {
+    opacity: calc(0.28 * var(--fm-intensity, 1));
+  }
+}
+
+/* —— Esteira: fluxo direcional —— */
+.fm-conveyor-flow {
+  animation: fm-conveyor-shift calc(2.8s / var(--fm-intensity, 1)) linear infinite;
+  opacity: calc(0.2 * var(--fm-intensity, 1));
+}
+
+@keyframes fm-conveyor-shift {
+  from {
+    transform: translateX(-18%);
+  }
+  to {
+    transform: translateX(18%);
+  }
+}
+
+/* —— Fermentação: luz quente suave —— */
+.fm-warm-light {
+  animation: fm-warm-pulse calc(6s / var(--fm-intensity, 1)) ease-in-out infinite;
+}
+
+@keyframes fm-warm-pulse {
+  0%,
+  100% {
+    opacity: calc(0.1 * var(--fm-intensity, 1));
+  }
+  50% {
+    opacity: calc(0.22 * var(--fm-intensity, 1));
+  }
+}
+
+/* —— Forno: glow âmbar —— */
+.fm-oven-glow {
+  animation: fm-oven-glow calc(4s / var(--fm-intensity, 1)) ease-in-out infinite;
+}
+
+@keyframes fm-oven-glow {
+  0%,
+  100% {
+    opacity: calc(0.14 * var(--fm-intensity, 1));
+  }
+  50% {
+    opacity: calc(0.32 * var(--fm-intensity, 1));
+  }
+}
+
+/* —— OUTPUT: pulso único —— */
+.fm-output-pulse {
+  animation: fm-output-pulse 1.2s ease-out 1 forwards;
+}
+
+@keyframes fm-output-pulse {
+  0% {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  35% {
+    opacity: calc(0.45 * var(--fm-intensity, 1));
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.2);
+  }
+}
+
+/* —— Marcadores —— */
+.factory-marker-pulse {
+  animation: fm-dot-pulse 3s ease-in-out infinite;
+}
+
+.factory-marker-late {
+  animation: fm-late-pulse 2.8s ease-in-out infinite;
+}
+
+.factory-marker-alert {
+  animation: fm-alert-pulse 2.6s ease-in-out infinite;
+}
+
+.factory-output-bump {
+  animation: fm-count-bump 0.75s ease-out 1;
+}
+
+@keyframes fm-dot-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.35);
+    opacity: 0.75;
+  }
+}
+
+@keyframes fm-late-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@keyframes fm-alert-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.12);
+  }
+}
+
+@keyframes fm-count-bump {
+  0% {
+    transform: translateY(0);
+  }
+  40% {
+    transform: translateY(-2px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+.factory-marker-lift {
+  transition:
+    transform 180ms ease,
+    filter 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.factory-marker-lift:hover {
+  filter: drop-shadow(0 4px 10px rgba(41, 37, 31, 0.16));
+}

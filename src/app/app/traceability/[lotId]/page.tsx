@@ -1,4 +1,4 @@
-import { LotTimelineClient } from "@/components/cockpit/LotTimelineClient";
+import { LotPassportClient } from "@/components/traceability/LotPassportClient";
 
 export default async function TraceabilityLotPage({
   params,
@@ -6,12 +6,5 @@ export default async function TraceabilityLotPage({
   params: Promise<{ lotId: string }>;
 }) {
   const { lotId } = await params;
-  return (
-    <LotTimelineClient
-      lotId={decodeURIComponent(lotId)}
-      backHref="/app/traceability"
-      backLabel="Rastreabilidade"
-      mode="traceability"
-    />
-  );
+  return <LotPassportClient lotId={decodeURIComponent(lotId)} />;
 }

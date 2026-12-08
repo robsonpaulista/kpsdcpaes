@@ -1,0 +1,88 @@
+/*
+ * Central de Qualidade — complementa pcp.css (cards, ícones, linhas) e os
+ * tokens --factory-*. Sem cores novas.
+ */
+
+@keyframes quality-fresh-row {
+  from {
+    background-color: color-mix(in srgb, var(--factory-brand) 22%, var(--factory-surface));
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+@keyframes quality-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes quality-overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Linha recém-chegada: fundo dourado suave → neutro (uma vez). */
+.quality-fresh {
+  animation: quality-fresh-row 3200ms ease-out both;
+}
+
+.quality-overlay {
+  animation: quality-overlay-in 200ms ease-out both;
+}
+
+.quality-drawer {
+  animation: quality-drawer-in 250ms var(--ease-out-cubic) both;
+}
+
+/* Controle de bloqueio: superfície neutra → alerta, sem piscar. */
+.quality-block {
+  transition:
+    background-color 220ms ease,
+    border-color 220ms ease;
+}
+
+.quality-block-detail {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 220ms ease,
+    opacity 220ms ease;
+}
+.quality-block-detail > div {
+  overflow: hidden;
+}
+.quality-block[data-checked="true"] .quality-block-detail {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.quality-summary {
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quality-fresh,
+  .quality-overlay,
+  .quality-drawer {
+    animation: none !important;
+  }
+  .quality-block,
+  .quality-block-detail,
+  .quality-summary {
+    transition: none !important;
+  }
+}

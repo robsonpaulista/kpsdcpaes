@@ -86,26 +86,33 @@ export function DowntimeList({
   if (downtimes.length === 0) {
     return (
       <EmptyState
-        title="Nenhuma parada no período"
-        detail="Paradas registradas no Painel, manutenções iniciadas e registros retroativos aparecem aqui."
+        title="Nenhuma parada registrada no período"
+        detail="As ocorrências operacionais e os registros retroativos serão apresentados aqui."
       />
     );
   }
 
   return (
-    <ul className="divide-y divide-[var(--border)] overflow-hidden rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)]">
+    <ul className="divide-y divide-[var(--factory-border)] overflow-hidden rounded-[12px] border border-[var(--factory-border)] bg-[var(--factory-surface)]">
       {downtimes.map((d) => {
         const open = !d.endedAt;
         const minutes = open ? liveMinutes(d.startedAt) : d.durationMinutes;
         return (
-          <li key={d.id} className="px-4 py-3.5">
+          <li
+            key={d.id}
+            className={`px-4 py-3.5 ${
+              open
+                ? "bg-[color-mix(in_srgb,var(--factory-danger)_4%,white)]"
+                : ""
+            }`}
+          >
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-[var(--ink)]">
+                <p className="text-sm font-semibold text-[var(--factory-text-primary)]">
                   {showEquipment ? (
                     <Link
                       href={`/app/equipment/${encodeURIComponent(d.equipmentId)}`}
-                      className="font-mono hover:text-[var(--accent-strong)]"
+                      className="font-mono hover:text-[var(--factory-brand-dark)]"
                     >
                       {d.equipmentCode}
                     </Link>
@@ -114,22 +121,25 @@ export function DowntimeList({
                   {downtimeCategoryLabel(d.category)}
                 </p>
                 {d.reason ? (
-                  <p className="mt-0.5 text-sm text-[var(--ink-2)]">{d.reason}</p>
+                  <p className="mt-0.5 text-sm text-[var(--factory-text-secondary)]">
+                    {d.reason}
+                  </p>
                 ) : null}
-                <p className="mt-1 text-xs text-[var(--muted)]">
+                <p className="mt-1 text-xs text-[var(--factory-text-muted)]">
                   {formatDateTimeBr(d.startedAt)} →{" "}
                   {open ? "em aberto" : formatDateTimeBr(d.endedAt)}
                   {d.startedBy ? ` · aberta por ${d.startedBy}` : ""}
                 </p>
                 {d.resolutionNote ? (
-                  <p className="mt-1 text-xs text-[var(--ink-2)]">
-                    <span className="font-semibold">Solução:</span> {d.resolutionNote}
+                  <p className="mt-1 text-xs text-[var(--factory-text-secondary)]">
+                    <span className="font-semibold">Solução:</span>{" "}
+                    {d.resolutionNote}
                   </p>
                 ) : null}
                 {d.maintenanceId ? (
                   <Link
                     href="/app/equipment/maintenance"
-                    className="mt-1 inline-block text-xs font-medium text-[var(--accent)] hover:underline"
+                    className="mt-1 inline-block text-xs font-medium text-[var(--factory-brand-dark)] hover:underline"
                   >
                     Vinculada a manutenção →
                   </Link>
@@ -139,7 +149,7 @@ export function DowntimeList({
                 <StatusBadge status={open ? "critical" : "neutral"}>
                   {open ? "Em aberto" : "Encerrada"}
                 </StatusBadge>
-                <p className="font-mono text-sm font-semibold tabular-nums text-[var(--ink)]">
+                <p className="font-mono text-sm font-semibold tabular-nums text-[var(--factory-text-primary)]">
                   {formatDurationMinutes(minutes)}
                 </p>
               </div>

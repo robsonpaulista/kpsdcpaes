@@ -1,64 +1,62 @@
 "use client";
 
+import { ClipboardCheck, ExternalLink, MonitorPlay, PackageSearch, Tablet } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import {
-  CockpitEmpty,
-  CockpitPageHeader,
-} from "@/components/shared/CockpitUi";
-import { Alert, Button, Input } from "@/components/ui";
-import { stepTypeLabel } from "@/domain/production/process-route";
+import { useFactoryRole } from "@/hooks/useFactoryRole";
 import { getFirestoreDb, isFirebaseConfigured } from "@/lib/firebase/client";
 import { lotTraceabilityHref } from "@/lib/links/lots";
-import { executionStatusLabel } from "@/lib/labels/production-status";
 import {
-  getLotByCode,
-  getLotById,
-  listLotsByOrder,
-  listRecentLots,
-} from "@/repositories/lots.repository";
-import { listProductionOrders } from "@/repositories/orders.repository";
-import { listProducts } from "@/repositories/products.repository";
+  loadRecentTraceability,
+  searchTraceability,
+  type RecentTraceability,
+} from "@/services/traceability.service";
 import type { ProductionLot } from "@/types/production";
+import { QualityEmptyState } from "@/components/quality/QualityEmptyState";
+import { RecentProductionTable } from "./RecentProductionTable";
+import { TraceabilitySearch, type SearchFeedback } from "./TraceabilitySearch";
+import "@/components/pcp/pcp.css";
+
+const actionClass =
+  "inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[var(--factory-border)] bg-[var(--factory-surface)] px-3 text-[13px] font-semibold text-[var(--factory-text-secondary)] transition-colors hover:border-[var(--factory-brand)] hover:text-[var(--factory-brand-dark)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--factory-brand)]";
+
+const EMPTY_RECENT: RecentTraceability = {
+  lots: [],
+  productsById: {},
+  orderNumbers: {},
+};
 
 /**
- * Hub de rastreabilidade (Doc 02 §34–35) + deep link /traceability/:lotId.
+ * Central de Rastreabilidade (Doc 02 §34–35): localizar um lote e acessar
+ * o Passaporte Digital (/app/traceability/:lotId).
  */
 export function TraceabilityClient() {
   const router = useRouter();
+  const { can } = useFactoryRole();
   const [query, setQuery] = useState("");
-  const [recent, setRecent] = useState<ProductionLot[]>([]);
-  const [hits, setHits] = useState<ProductionLot[] | null>(null);
-  const [productNames, setProductNames] = useState<Record<string, string>>({});
-  const [orderNumbers, setOrderNumbers] = useState<Record<string, string>>({});
+  const [feedback, setFeedback] = useState<SearchFeedback>({ kind: "idle" });
+  const [orderHits, setOrderHits] = useState<{
+    orderNumber: string;
+    lots: ProductionLot[];
+  } | null>(null);
+  const [recent, setRecent] = useState<RecentTraceability>(EMPTY_RECENT);
   const [loading, setLoading] = useState(true);
-  const [searching, setSearching] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const loadRecent = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const loadRecent = useCallback(async (opts?: { silent?: boolean }) => {
+    if (opts?.silent) setRefreshing(true);
+    else setLoading(true);
     try {
       if (!isFirebaseConfigured()) throw new Error("Firebase não configurado.");
-      const db = getFirestoreDb();
-      const [lots, products, orders] = await Promise.all([
-        listRecentLots(db, 15),
-        listProducts(db),
-        listProductionOrders(db),
-      ]);
-      setRecent(lots);
-      const names: Record<string, string> = {};
-      for (const p of products) names[p.id] = p.name;
-      setProductNames(names);
-      const numbers: Record<string, string> = {};
-      for (const o of orders) numbers[o.id] = o.externalOrderNumber;
-      setOrderNumbers(numbers);
+      setRecent(await loadRecentTraceability(getFirestoreDb(), 15));
+      setLoadError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Falha ao carregar");
-      setRecent([]);
+      setLoadError(err instanceof Error ? err.message : "Falha ao carregar");
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
@@ -66,215 +64,178 @@ export function TraceabilityClient() {
     void loadRecent();
   }, [loadRecent]);
 
-  async function handleSearch(raw: string) {
-    const term = raw.trim();
-    if (!term) return;
-    setSearching(true);
-    setError(null);
-    setHits(null);
+  async function handleSearch() {
+    const term = query.trim();
+    setOrderHits(null);
+    if (!term) {
+      setFeedback({ kind: "empty" });
+      return;
+    }
+    setFeedback({ kind: "searching" });
     try {
       if (!isFirebaseConfigured()) throw new Error("Firebase não configurado.");
-      const db = getFirestoreDb();
-
-      const byCode =
-        (await getLotByCode(db, term)) ?? (await getLotById(db, term));
-      if (byCode) {
-        router.push(lotTraceabilityHref(byCode.id));
-        return;
-      }
-
-      const orders = await listProductionOrders(db);
-      const order = orders.find(
-        (o) =>
-          o.externalOrderNumber.toLowerCase() === term.toLowerCase() ||
-          o.externalId.toLowerCase() === term.toLowerCase() ||
-          o.id.toLowerCase() === term.toLowerCase(),
-      );
-      if (order) {
-        const orderLots = await listLotsByOrder(db, order.id);
-        if (orderLots.length === 1) {
-          router.push(lotTraceabilityHref(orderLots[0].id));
+      const result = await searchTraceability(getFirestoreDb(), term);
+      switch (result.kind) {
+        case "lot":
+          setFeedback({
+            kind: "found",
+            message: `Lote ${result.lot.lotCode} encontrado. Abrindo passaporte…`,
+          });
+          router.push(lotTraceabilityHref(result.lot.id));
           return;
-        }
-        if (orderLots.length > 1) {
-          setHits(
-            [...orderLots].sort((a, b) =>
-              b.updatedAt.localeCompare(a.updatedAt),
-            ),
-          );
+        case "orderLots":
+          setOrderHits({
+            orderNumber: result.order.externalOrderNumber,
+            lots: result.lots,
+          });
+          setFeedback({
+            kind: "found",
+            message: `OP ${result.order.externalOrderNumber}: ${result.lots.length} lotes encontrados.`,
+          });
           return;
-        }
-        setError(
-          `OP ${order.externalOrderNumber} encontrada, mas ainda sem lotes.`,
-        );
-        return;
+        case "orderWithoutLots":
+          setFeedback({
+            kind: "info",
+            message: `OP ${result.order.externalOrderNumber} encontrada, mas ainda sem lotes.`,
+          });
+          return;
+        case "none":
+          setFeedback({
+            kind: "notFound",
+            message: "Nenhum lote ou OP encontrado para essa busca.",
+          });
+          return;
       }
-
-      setError("Nenhum lote ou OP encontrado para essa busca.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Falha na busca");
-    } finally {
-      setSearching(false);
+      setFeedback({
+        kind: "error",
+        message: err instanceof Error ? err.message : "Falha na busca",
+      });
     }
   }
 
   return (
     <div className="space-y-6">
-      <CockpitPageHeader
-        eyebrow="Auditoria"
-        title="Rastreabilidade"
-        description="Encontre qualquer lote produzido. A história nasce na execução do chão."
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <Link href="/app/floor" className="dc-btn-secondary h-10 px-3 text-sm">
-              Floor
+      <header className="pcp-enter flex flex-wrap items-center justify-between gap-4">
+        <div className="flex min-w-0 items-center gap-4">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/traceability/scan-mark.webp"
+            alt=""
+            aria-hidden
+            width={60}
+            height={57}
+            className="hidden size-[60px] shrink-0 object-contain sm:block"
+          />
+          <div className="min-w-0">
+            <h1 className="font-display text-[1.6rem] font-extrabold leading-tight tracking-tight text-[var(--factory-text-primary)] sm:text-[1.9rem]">
+              Central de Rastreabilidade
+            </h1>
+            <p className="mt-0.5 text-sm text-[var(--factory-text-secondary)]">
+              Da ordem de produção ao produto final.
+            </p>
+          </div>
+        </div>
+        <nav aria-label="Acessos relacionados" className="flex flex-wrap gap-2">
+          {can("executeFloor") ? (
+            <Link href="/app/floor" className={actionClass}>
+              <Tablet className="size-4" strokeWidth={1.75} aria-hidden />
+              Chão de fábrica
             </Link>
-            <Link
-              href="/display/production"
-              className="dc-btn-secondary h-10 px-3 text-sm"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Display
-            </Link>
+          ) : null}
+          <Link
+            href="/display/production"
+            target="_blank"
+            rel="noreferrer"
+            className={actionClass}
+          >
+            <MonitorPlay className="size-4" strokeWidth={1.75} aria-hidden />
+            Display
+            <ExternalLink className="size-3.5" strokeWidth={1.75} aria-hidden />
+          </Link>
+          {can("viewSettings") ? (
             <Link
               href="/app/settings/qa"
-              className="dc-btn-secondary h-10 px-3 text-sm"
+              className={actionClass}
+              title="Cenários de QA: após embalar no chão de fábrica, busque o lote aqui e confira a auditoria."
             >
-              QA →
+              <ClipboardCheck className="size-4" strokeWidth={1.75} aria-hidden />
+              QA
             </Link>
-          </div>
-        }
+          ) : null}
+        </nav>
+      </header>
+
+      <TraceabilitySearch
+        value={query}
+        onChange={(value) => {
+          setQuery(value);
+          if (feedback.kind !== "searching") setFeedback({ kind: "idle" });
+        }}
+        onSubmit={() => void handleSearch()}
+        feedback={feedback}
       />
 
-      <div className="dc-panel border-dc-orange/20 bg-dc-orange/[0.04] px-4 py-3 text-sm text-dc-text-secondary">
-        <p className="font-semibold text-dc-text">QA · passo final</p>
-        <p className="mt-1">
-          Após embalar no Floor, busque o código do lote aqui. O painel de
-          auditoria no detalhe deve fechar verde (OP, rota, etapas, eventos).
-        </p>
-      </div>
-
-      <form
-        className="dc-panel p-5"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void handleSearch(query);
-        }}
-      >
-        <label className="block text-xs font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
-          Buscar lote, OP ou código
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value.toUpperCase())}
-            placeholder="Ex.: PF26082701 ou 260827-002"
-            className="mt-2 h-14 rounded-[14px] font-mono text-lg tabular-nums"
-          />
-        </label>
-        <Button
-          type="submit"
-          disabled={searching || !query.trim()}
-          className="mt-4 h-12 px-6"
-          size="lg"
-        >
-          {searching ? "BUSCANDO…" : "BUSCAR"}
-        </Button>
-        {error ? <Alert tone="critical" className="mt-3">{error}</Alert> : null}
-      </form>
-
-      {hits && hits.length > 0 ? (
-        <div className="dc-panel p-5">
-          <h2 className="text-sm font-semibold tracking-tight text-dc-text">
-            Lotes da OP · {hits.length}
-          </h2>
-          <ul className="mt-3 divide-y divide-dc-border/70">
-            {hits.map((lot) => (
-              <li key={lot.id}>
-                <Link
-                  href={lotTraceabilityHref(lot.id)}
-                  className="flex flex-wrap items-center justify-between gap-2 px-1 py-3 transition-colors duration-150 hover:bg-[var(--surface-2)]"
-                >
-                  <span className="text-base font-semibold tabular-nums">
-                    {lot.lotCode}
-                  </span>
-                  <span className="text-xs font-medium text-dc-text-muted">
-                    {executionStatusLabel(lot.currentStepStatus, lot.status)}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
+      {orderHits ? (
+        <RecentProductionTable
+          title={`Lotes da OP ${orderHits.orderNumber}`}
+          lots={orderHits.lots}
+          productsById={recent.productsById}
+          orderNumbers={recent.orderNumbers}
+          loading={false}
+        />
       ) : null}
 
-      <div className="dc-panel p-5">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold tracking-tight text-dc-text">
-            Produções recentes
-          </h2>
-          <button
-            type="button"
-            onClick={() => void loadRecent()}
-            className="text-sm font-semibold text-dc-orange"
-          >
-            Atualizar
-          </button>
-        </div>
-
-        {loading ? (
-          <p className="mt-4 text-sm text-dc-text-secondary">Carregando…</p>
-        ) : recent.length === 0 ? (
-          <div className="mt-4">
-            <CockpitEmpty
-              title="Nenhum lote ainda"
-              detail="Liberar e executar OPs gera o histórico de rastreabilidade."
-              action={
-                <Link href="/app/pcp" className="dc-btn-primary h-11 px-5 text-sm">
-                  Ir ao PCP
-                </Link>
+      <RecentProductionTable
+        title="Produções recentes"
+        lots={recent.lots}
+        productsById={recent.productsById}
+        orderNumbers={recent.orderNumbers}
+        loading={loading}
+        refreshing={refreshing}
+        onRefresh={() => void loadRecent({ silent: true })}
+        empty={
+          loadError ? (
+            <QualityEmptyState
+              compact
+              icon={PackageSearch}
+              title="Não foi possível carregar as produções"
+              detail={loadError}
+              actions={
+                <button
+                  type="button"
+                  onClick={() => void loadRecent()}
+                  className="h-10 rounded-[10px] border border-[var(--factory-border)] bg-[var(--factory-surface)] px-4 text-sm font-semibold text-[var(--factory-text-primary)] hover:border-[var(--factory-brand)]"
+                >
+                  Tentar novamente
+                </button>
               }
             />
-          </div>
-        ) : (
-          <ul className="mt-4 divide-y divide-dc-border/70">
-            {recent.map((lot) => (
-              <li key={lot.id}>
-                <Link
-                  href={lotTraceabilityHref(lot.id)}
-                  className="flex flex-wrap items-center justify-between gap-3 py-3.5 transition hover:bg-dc-surface-secondary/60"
-                >
-                  <div>
-                    <p className="text-sm font-semibold text-dc-text">
-                      {productNames[lot.productId] ?? lot.productId}
-                    </p>
-                    <p className="mt-0.5 text-xs tabular-nums text-dc-text-secondary">
-                      {lot.lotCode}
-                      {orderNumbers[lot.productionOrderId]
-                        ? ` · OP ${orderNumbers[lot.productionOrderId]}`
-                        : ""}
-                    </p>
-                  </div>
-                  <div className="text-right text-xs text-dc-text-muted">
-                    <p className="font-medium text-dc-text-secondary">
-                      {lot.currentStep
-                        ? stepTypeLabel(lot.currentStep)
-                        : "—"}
-                    </p>
-                    <p className="mt-0.5">
-                      {executionStatusLabel(lot.currentStepStatus, lot.status)}
-                    </p>
-                    {lot.status === "COMPLETED" ? (
-                      <p className="mt-1 inline-flex rounded-full border border-success/30 bg-success-soft px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-success">
-                        Concluído
-                      </p>
-                    ) : null}
-                  </div>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+          ) : (
+            <QualityEmptyState
+              compact
+              icon={PackageSearch}
+              title="Nenhum lote ainda"
+              detail="Liberar e executar OPs gera o histórico de rastreabilidade."
+              actions={
+                can("viewPcp") ? (
+                  <Link
+                    href="/app/pcp"
+                    className="inline-flex h-10 items-center rounded-[10px] bg-[var(--factory-text-primary)] px-4 text-sm font-semibold text-[var(--factory-surface)] hover:opacity-90"
+                  >
+                    Ir ao PCP
+                  </Link>
+                ) : undefined
+              }
+            />
+          )
+        }
+      />
+      {loadError && recent.lots.length > 0 ? (
+        <p className="text-[13px] text-[var(--factory-warning)]" role="status">
+          Não foi possível atualizar agora. Exibindo os últimos dados carregados.
+        </p>
+      ) : null}
     </div>
   );
 }

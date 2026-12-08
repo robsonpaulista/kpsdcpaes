@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ProductionListFiltersPanel } from "@/components/cockpit/ProductionListFilters";
+import { ProductionRecordsSubnav } from "@/components/cockpit/ProductionRecordsSubnav";
 import { ProductThumbnail } from "@/components/shared/ProductThumbnail";
-import { CockpitPageHeader } from "@/components/shared/CockpitUi";
 import {
   Alert,
   Button,
@@ -13,6 +13,7 @@ import {
   StatusBadge,
   type StatusTone,
 } from "@/components/ui";
+import { useCockpitPageTitle } from "@/hooks/useCockpitPageTitle";
 import { useFactoryLiveReload } from "@/hooks/useFactoryLiveReload";
 import { getFirestoreDb, isFirebaseConfigured } from "@/lib/firebase/client";
 import { formatDateBr } from "@/lib/format/date";
@@ -64,6 +65,7 @@ function statusTone(status: ProductionStatus): StatusTone {
  * Doc 02 §19–21 — visão de produção (não substitui PCP / sync).
  */
 export function ProductionOrdersClient() {
+  useCockpitPageTitle("Produção", "Desempenho e execução industrial");
   const [orders, setOrders] = useState<ProductionOrder[]>([]);
   const [lots, setLots] = useState<ProductionLot[]>([]);
   const [catalog, setCatalog] = useState<Product[]>([]);
@@ -164,16 +166,12 @@ export function ProductionOrdersClient() {
 
   return (
     <div className="space-y-5">
-      <CockpitPageHeader
-        eyebrow="Execução"
-        title="Ordens de produção"
-        description="O que foi planejado e o status de execução · sync no PCP"
-        actions={
-          <Button variant="secondary" size="sm" onClick={() => void load()}>
-            Atualizar
-          </Button>
-        }
-      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <ProductionRecordsSubnav />
+        <Button variant="secondary" size="sm" onClick={() => void load()}>
+          Atualizar
+        </Button>
+      </div>
 
       <SegmentedControl
         activeId={statusFilter}

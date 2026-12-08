@@ -29,6 +29,8 @@ export type ChartBar = {
   valueLabel: string;
   /** Largura/altura relativa ao máximo da série (0–100). */
   sharePercent: number;
+  /** Foto do produto quando disponível (ranking). */
+  imageUrl?: string | null;
 };
 
 export type ChartPoint = {
@@ -203,7 +205,11 @@ export async function getProductionOverviewMetrics(
     ]);
 
   const productNames: Record<string, string> = {};
-  for (const p of products) productNames[p.id] = p.name;
+  const productImages: Record<string, string | null> = {};
+  for (const p of products) {
+    productNames[p.id] = p.name;
+    productImages[p.id] = p.imageUrl ?? null;
+  }
 
   const lotById = new Map<string, ProductionLot>();
   for (const lot of lots) lotById.set(lot.id, lot);
@@ -321,7 +327,10 @@ export async function getProductionOverviewMetrics(
       .map(([key, row]) => ({ key, label: row.label, value: row.value }))
       .sort((a, b) => b.value - a.value),
     "un.",
-  );
+  ).map((bar) => ({
+    ...bar,
+    imageUrl: productImages[bar.key] ?? null,
+  }));
 
   const stepsInPeriod = completedSteps.filter((s) =>
     inPeriod(s.finishedAt ?? s.updatedAt, dateFrom, dateTo),

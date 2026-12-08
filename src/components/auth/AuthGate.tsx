@@ -21,7 +21,7 @@ export function AuthGate({
 
   useEffect(() => {
     if (status === "signed_out") {
-      const next = encodeURIComponent(pathname || "/app/cockpit");
+      const next = encodeURIComponent(pathname || "/app");
       router.replace(`/login?next=${next}`);
     }
   }, [status, router, pathname]);

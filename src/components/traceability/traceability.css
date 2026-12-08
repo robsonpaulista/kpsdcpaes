@@ -1,0 +1,120 @@
+/*
+ * Rastreabilidade — complementa pcp.css e os tokens --factory-*.
+ * Sem cores novas.
+ */
+
+@keyframes trace-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes trace-live-ring {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--factory-brand) 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--factory-brand) 0%, transparent);
+  }
+}
+
+/* Estação da jornada: leve elevação no hover/foco. */
+.trace-stage {
+  transition:
+    transform 180ms var(--ease-out-cubic),
+    opacity 200ms ease;
+}
+.trace-stage:hover,
+.trace-stage:focus-visible {
+  transform: translateY(-2px);
+}
+.trace-stage[data-state="pending"] .trace-stage-asset {
+  opacity: 0.5;
+  filter: grayscale(0.55);
+}
+
+.trace-stage-asset {
+  transition:
+    opacity 200ms ease,
+    filter 200ms ease;
+}
+
+.trace-stage-plinth {
+  background: radial-gradient(
+    ellipse at 50% 60%,
+    color-mix(in srgb, var(--factory-brand-surface) 80%, var(--factory-surface)),
+    var(--factory-background) 72%
+  );
+  transition:
+    border-color 200ms ease,
+    box-shadow 200ms ease;
+}
+.trace-stage[data-selected="true"] .trace-stage-plinth {
+  border-color: color-mix(in srgb, var(--factory-brand) 70%, var(--factory-border));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--factory-brand) 22%, transparent);
+}
+.trace-stage[data-state="current"] .trace-stage-plinth {
+  border-color: color-mix(in srgb, var(--factory-brand) 55%, var(--factory-border));
+}
+
+/* Indicador da estação em andamento (somente nela). */
+.trace-live {
+  animation: trace-live-ring 2.4s ease-in-out infinite;
+}
+
+.trace-connector {
+  transition: background-color 240ms ease;
+}
+
+.trace-popover {
+  animation: trace-pop-in 200ms var(--ease-out-cubic) both;
+  background: color-mix(in srgb, var(--factory-surface) 92%, transparent);
+  backdrop-filter: blur(14px) saturate(1.1);
+  -webkit-backdrop-filter: blur(14px) saturate(1.1);
+}
+
+.trace-ring-value {
+  transition: stroke-dashoffset 450ms var(--ease-out-cubic);
+}
+
+.trace-progress-fill {
+  transition: width 450ms var(--ease-out-cubic);
+}
+
+.trace-expand {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 220ms ease;
+}
+.trace-expand[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+.trace-expand > div {
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trace-stage,
+  .trace-stage-asset,
+  .trace-stage-plinth,
+  .trace-connector,
+  .trace-ring-value,
+  .trace-progress-fill,
+  .trace-expand {
+    transition: none !important;
+  }
+  .trace-stage:hover,
+  .trace-stage:focus-visible {
+    transform: none;
+  }
+  .trace-live,
+  .trace-popover {
+    animation: none !important;
+  }
+}

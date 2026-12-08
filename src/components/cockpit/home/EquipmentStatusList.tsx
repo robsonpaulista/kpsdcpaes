@@ -1,7 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { TriangleAlert } from "lucide-react";
+import { AlertTriangle, Cog } from "lucide-react";
+import { EquipmentTypeIcon } from "@/components/factory/EquipmentTypeIcon";
+import { FactorySectionHeader } from "@/components/factory/FactorySectionHeader";
+import { FactoryStatusBadge } from "@/components/factory/FactoryStatusBadge";
 import type {
   DashboardEquipmentRow,
   DashboardEquipmentStatus,
@@ -16,24 +19,24 @@ function isProblem(status: DashboardEquipmentStatus): boolean {
   );
 }
 
-function nodeClass(status: DashboardEquipmentStatus): string {
-  if (isProblem(status)) {
-    return "border-[var(--critical)] bg-[var(--critical)]";
-  }
-  if (status === "OPERATING") {
-    return "border-[var(--accent)] bg-[var(--accent)]";
-  }
-  if (status === "WAITING") {
-    return "border-[var(--warning)] bg-[var(--warning)]";
-  }
-  return "border-[var(--good)] bg-[var(--good)]";
+function statusTone(
+  status: DashboardEquipmentStatus,
+): "success" | "warning" | "danger" | "info" | "neutral" {
+  if (status === "AVAILABLE") return "success";
+  if (status === "OPERATING") return "info";
+  if (status === "WAITING" || status === "MAINTENANCE") return "warning";
+  if (status === "STOPPED") return "danger";
+  return "neutral";
 }
 
-function connectorClass(status: DashboardEquipmentStatus): string {
-  if (isProblem(status)) return "bg-[var(--critical)]/40";
-  if (status === "OPERATING") return "bg-[var(--accent)]/40";
-  if (status === "WAITING") return "bg-[var(--warning)]/40";
-  return "bg-[var(--good)]/40";
+function statusDotClass(status: DashboardEquipmentStatus): string {
+  if (status === "AVAILABLE") return "bg-[var(--factory-success)]";
+  if (status === "OPERATING") return "bg-[var(--factory-info)]";
+  if (status === "WAITING" || status === "MAINTENANCE") {
+    return "bg-[var(--factory-warning)]";
+  }
+  if (status === "STOPPED") return "bg-[var(--factory-danger)]";
+  return "bg-[var(--factory-neutral)]";
 }
 
 function shortStatus(status: DashboardEquipmentStatus): string {
@@ -45,13 +48,7 @@ function shortStatus(status: DashboardEquipmentStatus): string {
   return "Indisponível";
 }
 
-function EquipmentNode({
-  row,
-  showConnector,
-}: {
-  row: DashboardEquipmentRow;
-  showConnector: boolean;
-}) {
+function EquipmentCard({ row }: { row: DashboardEquipmentRow }) {
   const problem = isProblem(row.status);
   const detail =
     row.status === "OPERATING" && row.lotCode
@@ -63,57 +60,50 @@ function EquipmentNode({
           : null;
 
   return (
-    <li className="flex min-w-0 items-start">
-      <Link
-        href={row.href}
-        className="group flex w-[5.5rem] shrink-0 flex-col items-center text-center sm:w-24"
-        title={`${row.name} · ${equipmentStatusLabel(row.status)}`}
-      >
-        <span className="relative flex items-center justify-center">
-          <span
-            className={`size-3 rounded-full border sm:size-3.5 ${nodeClass(row.status)}`}
-            aria-hidden
-          />
-          {problem || row.timing === "LATE" ? (
-            <TriangleAlert
-              className="dc-alert-blink absolute -right-3 -top-2.5 size-3 text-[var(--critical)]"
-              strokeWidth={2}
-              aria-label="Problema"
-            />
-          ) : null}
+    <Link
+      href={row.href}
+      className="group relative flex min-h-[118px] flex-col rounded-[12px] border border-[var(--factory-border)] bg-[var(--factory-surface)] px-4 py-3.5 transition-[border-color,background-color] duration-150 hover:border-[var(--factory-brand-light)] hover:bg-[var(--factory-header)]"
+      title={`${row.name} · ${equipmentStatusLabel(row.status)}`}
+    >
+      <span
+        className={`absolute right-3 top-3 size-2 rounded-full ${statusDotClass(row.status)}`}
+        aria-hidden
+      />
+
+      <div className="flex items-start gap-3">
+        <span className="text-[var(--factory-text-secondary)] transition-colors group-hover:text-[var(--factory-brand-dark)]">
+          <EquipmentTypeIcon type={row.type} className="size-8" />
         </span>
-
-        <p className="mt-2 font-mono text-[11px] font-semibold tabular-nums tracking-tight text-dc-text transition-colors group-hover:text-[var(--accent)]">
-          {row.code}
-        </p>
-        <p className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-dc-text-secondary">
-          {row.name.replace(/^Linha de /, "")}
-        </p>
-        <p
-          className={`mt-1 text-[10px] font-semibold uppercase tracking-[0.06em] ${
-            problem
-              ? "text-[var(--critical)]"
-              : row.status === "OPERATING"
-                ? "text-[var(--accent)]"
-                : "text-dc-text-muted"
-          }`}
-        >
-          {shortStatus(row.status)}
-        </p>
-        {detail ? (
-          <p className="mt-0.5 font-mono text-[10px] tabular-nums text-dc-text-secondary">
-            {detail}
+        <div className="min-w-0 flex-1 pr-3">
+          <p className="font-mono text-[12px] font-semibold tabular-nums tracking-tight text-[var(--factory-text-primary)]">
+            {row.code}
           </p>
-        ) : null}
-      </Link>
+          <p className="mt-0.5 line-clamp-2 text-[12px] leading-snug text-[var(--factory-text-secondary)]">
+            {row.name}
+          </p>
+        </div>
+      </div>
 
-      {showConnector ? (
-        <span
-          className={`mt-[5px] h-px w-4 shrink-0 sm:mt-1.5 sm:w-6 ${connectorClass(row.status)}`}
-          aria-hidden
+      <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-3">
+        <FactoryStatusBadge
+          label={shortStatus(row.status)}
+          tone={statusTone(row.status)}
         />
+        {problem || row.timing === "LATE" ? (
+          <AlertTriangle
+            className="dc-alert-blink size-3.5 text-[var(--factory-danger)]"
+            strokeWidth={2}
+            aria-label="Problema"
+          />
+        ) : null}
+      </div>
+
+      {detail ? (
+        <p className="mt-1.5 font-mono text-[11px] tabular-nums text-[var(--factory-text-secondary)]">
+          {detail}
+        </p>
       ) : null}
-    </li>
+    </Link>
   );
 }
 
@@ -128,51 +118,37 @@ export function EquipmentStatusList({
   available: number;
   stopped: number;
 }) {
+  const description = `${operating} operando · ${available} disponíveis${
+    stopped > 0 ? ` · ${stopped} parados` : ""
+  }`;
+
   return (
     <section
       id="status-equipamentos"
-      className="scroll-mt-28"
+      className="factory-fade-in scroll-mt-28"
       aria-label="Status dos equipamentos"
     >
-      <div className="mb-2.5 flex flex-wrap items-end justify-between gap-2 px-0.5">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-dc-text-muted">
-              Status dos equipamentos
-            </h2>
-            <span className="flex items-center gap-1 text-[10px] text-dc-text-secondary">
-              <span
-                className="size-1.5 rounded-full bg-[var(--good)]"
-                aria-hidden
-              />
-              Ao vivo
-            </span>
-          </div>
-          <p className="mt-0.5 text-xs text-dc-text-secondary">
-            {operating} operando · {available} disponíveis
-            {stopped > 0 ? ` · ${stopped} parados` : null}
-          </p>
-        </div>
-        <Link href="/app/equipment" className="dc-link text-xs font-semibold">
-          Ver equipamentos →
-        </Link>
-      </div>
+      <FactorySectionHeader
+        title="Status dos equipamentos"
+        description={description}
+        icon={Cog}
+        live
+        actions={
+          <Link href="/app/equipment" className="dc-link text-xs font-semibold">
+            Ver equipamentos →
+          </Link>
+        }
+      />
 
       {items.length === 0 ? (
-        <div className="rounded-[12px] border border-dc-border bg-[var(--surface)] px-4 py-4 text-sm text-dc-text-secondary">
+        <div className="rounded-[12px] border border-[var(--factory-border)] bg-[var(--factory-surface)] px-4 py-5 text-sm text-[var(--factory-text-secondary)]">
           Nenhum equipamento ativo cadastrado.
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-[12px] border border-dc-border bg-[var(--surface)] px-4 py-4 sm:px-5 sm:py-5">
-          <ol className="flex min-w-max items-start justify-between gap-0">
-            {items.map((row, index) => (
-              <EquipmentNode
-                key={row.id}
-                row={row}
-                showConnector={index < items.length - 1}
-              />
-            ))}
-          </ol>
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7">
+          {items.map((row) => (
+            <EquipmentCard key={row.id} row={row} />
+          ))}
         </div>
       )}
     </section>

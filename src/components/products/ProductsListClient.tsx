@@ -1,17 +1,17 @@
 "use client";
 
-import { ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CockpitPageHeader } from "@/components/shared/CockpitUi";
-import { ProductThumbnail } from "@/components/shared/ProductThumbnail";
+import { Box, MoreVertical } from "lucide-react";
+import { ProductCard } from "@/components/products/ProductCard";
+import { ProductCatalogSummary } from "@/components/products/ProductCatalogSummary";
 import {
-  Alert,
-  Button,
-  EmptyState,
-  ListRow,
-  StatTile,
-  StatusBadge,
-} from "@/components/ui";
+  ProductCatalogToolbar,
+  type ProductCatalogView,
+  type ProductStatusFilter,
+} from "@/components/products/ProductCatalogToolbar";
+import { ProductTable } from "@/components/products/ProductTable";
+import { Alert, EmptyState, Button } from "@/components/ui";
+import { useCockpitPageTitle } from "@/hooks/useCockpitPageTitle";
 import { useFactoryLiveReload } from "@/hooks/useFactoryLiveReload";
 import { useFactoryRole } from "@/hooks/useFactoryRole";
 import { getFirestoreDb, isFirebaseConfigured } from "@/lib/firebase/client";
@@ -21,7 +21,30 @@ import {
 } from "@/repositories/products.repository";
 import type { Product } from "@/types/production";
 
+const VIEW_KEY = "dc_products_catalog_view";
+
+function readViewPreference(): ProductCatalogView {
+  try {
+    const raw = window.localStorage.getItem(VIEW_KEY);
+    if (raw === "list" || raw === "grid") return raw;
+  } catch {
+    /* ignore */
+  }
+  return "grid";
+}
+
+function matchesQuery(product: Product, raw: string): boolean {
+  const q = raw.trim().toLowerCase();
+  if (!q) return true;
+  return (
+    product.name.toLowerCase().includes(q) ||
+    product.code.toLowerCase().includes(q) ||
+    (product.externalProductCode?.toLowerCase().includes(q) ?? false)
+  );
+}
+
 export function ProductsListClient() {
+  useCockpitPageTitle("Produtos");
   const { can } = useFactoryRole();
   const canSeed = can("manageCatalog");
   const [items, setItems] = useState<Product[]>([]);
@@ -29,6 +52,20 @@ export function ProductsListClient() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [status, setStatus] = useState<ProductStatusFilter>("all");
+  const [view, setView] = useState<ProductCatalogView>("grid");
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    setView(readViewPreference());
+  }, []);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => setDebouncedQuery(query), 200);
+    return () => window.clearTimeout(id);
+  }, [query]);
 
   const load = useCallback(async (opts?: { silent?: boolean }) => {
     if (!opts?.silent) setLoading(true);
@@ -54,14 +91,33 @@ export function ProductsListClient() {
 
   const counts = useMemo(() => {
     const active = items.filter((p) => p.active).length;
-    const mapped = items.filter((p) => Boolean(p.externalProductCode)).length;
-    return { total: items.length, active, mapped };
+    const inactive = items.length - active;
+    const withErp = items.filter((p) => Boolean(p.externalProductCode)).length;
+    return { total: items.length, active, inactive, withErp };
   }, [items]);
+
+  const visible = useMemo(() => {
+    return items.filter((product) => {
+      if (status === "active" && !product.active) return false;
+      if (status === "inactive" && product.active) return false;
+      return matchesQuery(product, debouncedQuery);
+    });
+  }, [items, status, debouncedQuery]);
+
+  function changeView(next: ProductCatalogView) {
+    setView(next);
+    try {
+      window.localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      /* ignore */
+    }
+  }
 
   async function handleSeed() {
     setBusy(true);
     setMessage(null);
     setError(null);
+    setMenuOpen(false);
     try {
       const seeded = await seedMockFactoryProducts(getFirestoreDb());
       setMessage(
@@ -75,42 +131,87 @@ export function ProductsListClient() {
     }
   }
 
-  const visible = items.filter((p) => p.active);
-
   return (
-    <div className="space-y-6">
-      <CockpitPageHeader
-        eyebrow="Catálogo"
-        title="Produtos"
-        description="Catálogo industrial DC Pães com fotos reais. Ficha técnica oficial entra quando a operação validar."
-        actions={
-          canSeed ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={busy}
-              onClick={() => void handleSeed()}
-            >
-              {busy ? "…" : "Semear catálogo DC Pães"}
-            </Button>
-          ) : null
-        }
-      />
-
-      {!loading && visible.length > 0 ? (
-        <div className="grid gap-3 sm:grid-cols-3">
-          <StatTile label="Total" value={counts.total} />
-          <StatTile label="Ativos" value={counts.active} />
-          <StatTile label="Com código ERP" value={counts.mapped} />
+    <div className="factory-fade-in space-y-4 lg:space-y-[18px]">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <Box
+              className="size-4 text-[var(--factory-brand)]"
+              strokeWidth={1.75}
+              aria-hidden
+            />
+            <h2 className="font-display text-[15px] font-bold tracking-tight text-[var(--factory-text-primary)]">
+              Catálogo industrial
+            </h2>
+          </div>
+          <p className="mt-0.5 text-xs text-[var(--factory-text-secondary)]">
+            Produtos e especificações de fabricação
+          </p>
         </div>
-      ) : null}
+
+        {canSeed ? (
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setMenuOpen((v) => !v)}
+              className="inline-flex size-9 items-center justify-center rounded-[10px] border border-[var(--factory-border)] bg-[var(--factory-surface)] text-[var(--factory-text-secondary)] transition-colors hover:bg-[var(--factory-neutral-bg)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--factory-brand)]"
+              aria-label="Ações administrativas"
+              aria-expanded={menuOpen}
+            >
+              <MoreVertical className="size-4" strokeWidth={1.75} />
+            </button>
+            {menuOpen ? (
+              <>
+                <button
+                  type="button"
+                  className="fixed inset-0 z-10 cursor-default"
+                  aria-label="Fechar menu"
+                  onClick={() => setMenuOpen(false)}
+                />
+                <div className="absolute right-0 z-20 mt-1.5 min-w-[220px] rounded-[10px] border border-[var(--factory-border)] bg-[var(--factory-surface)] p-1 shadow-sm">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleSeed()}
+                    className="w-full rounded-[8px] px-3 py-2 text-left text-[13px] font-medium text-[var(--factory-text-primary)] transition-colors hover:bg-[var(--factory-neutral-bg)] disabled:opacity-50"
+                  >
+                    {busy ? "Semeando…" : "Semear catálogo DC Pães"}
+                  </button>
+                </div>
+              </>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+
+      {!loading ? <ProductCatalogSummary counts={counts} /> : null}
+
+      <ProductCatalogToolbar
+        query={query}
+        status={status}
+        view={view}
+        resultCount={visible.length}
+        onQueryChange={setQuery}
+        onStatusChange={setStatus}
+        onViewChange={changeView}
+      />
 
       {message ? <Alert tone="good">{message}</Alert> : null}
       {error ? <Alert tone="critical">{error}</Alert> : null}
 
       {loading ? (
-        <p className="text-sm text-[var(--ink-2)]">Carregando…</p>
-      ) : visible.length === 0 ? (
+        <div className="factory-products-container" aria-busy="true">
+          <div className="factory-product-grid">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div
+                key={i}
+                className="h-[120px] animate-pulse rounded-[12px] border border-[var(--factory-border)] bg-[var(--factory-surface)]"
+              />
+            ))}
+          </div>
+        </div>
+      ) : items.length === 0 ? (
         <EmptyState
           title="Nenhum produto"
           detail="Semeie o catálogo DC Pães ou mapeie produtos no PCP."
@@ -124,43 +225,21 @@ export function ProductsListClient() {
             )
           }
         />
+      ) : visible.length === 0 ? (
+        <EmptyState
+          title="Nenhum resultado"
+          detail="Ajuste a pesquisa ou o filtro de status."
+        />
+      ) : view === "grid" ? (
+        <div className="factory-products-container">
+          <div className="factory-product-grid">
+            {visible.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        </div>
       ) : (
-        <ul className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] divide-y divide-[var(--border)]">
-          {visible.map((product) => (
-            <li key={product.id}>
-              <ListRow
-                href={`/app/products/${encodeURIComponent(product.id)}`}
-                leading={
-                  <ProductThumbnail
-                    imageUrl={product.imageUrl}
-                    alt={product.name}
-                    size="sm"
-                  />
-                }
-                title={product.name}
-                meta={
-                  <>
-                    <span className="font-mono tabular-nums">{product.code}</span>
-                    {product.externalProductCode
-                      ? ` · ERP ${product.externalProductCode}`
-                      : ""}
-                    {product.nominalWeight != null
-                      ? ` · ${product.nominalWeight} ${product.unit ?? "g"}`
-                      : ""}
-                  </>
-                }
-                trailing={
-                  <>
-                    <StatusBadge status={product.active ? "good" : "neutral"}>
-                      {product.active ? "Ativo" : "Inativo"}
-                    </StatusBadge>
-                    <ChevronRight className="size-4 text-[var(--muted)]" />
-                  </>
-                }
-              />
-            </li>
-          ))}
-        </ul>
+        <ProductTable products={visible} />
       )}
     </div>
   );

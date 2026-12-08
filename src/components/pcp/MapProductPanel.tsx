@@ -5,6 +5,7 @@ import { getFirestoreDb } from "@/lib/firebase/client";
 import { listProducts } from "@/repositories/products.repository";
 import { mapExternalProduct } from "@/services/map-product.service";
 import type { Product } from "@/types/production";
+import "./pcp.css";
 
 export function MapProductPanel({
   sourceSystem,
@@ -66,8 +67,10 @@ export function MapProductPanel({
   }
 
   return (
-    <div className="rounded-[14px] bg-warning-soft p-4 text-sm">
-      <p className="font-semibold">PRODUTO NÃO CONFIGURADO</p>
+    <div className="pcp-enter rounded-[14px] border border-[color-mix(in_srgb,var(--factory-warning)_26%,var(--factory-border))] bg-[var(--factory-warning-bg)] p-5 text-sm">
+      <p className="font-semibold text-[var(--factory-warning)]">
+        PRODUTO NÃO CONFIGURADO
+      </p>
       <p className="mt-1 text-dc-text-secondary">
         Código externo:{" "}
         <span className="tabular-nums font-medium text-dc-text">

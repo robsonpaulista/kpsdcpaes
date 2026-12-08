@@ -31,6 +31,18 @@ export function formatLiveStamp(d = new Date()): string {
   return `${date} ${time}`;
 }
 
+/** Subtítulo do header: data por extenso + horário. */
+export function formatHeaderDateTime(d = new Date()): string {
+  const date = d.toLocaleDateString("pt-BR", {
+    weekday: "long",
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+  });
+  const pretty = date.charAt(0).toUpperCase() + date.slice(1);
+  return `${pretty} · ${formatClock(d)}`;
+}
+
 export function hoursLabel(hours: number): string {
   if (hours < 1) return `${Math.round(hours * 60)} min`;
   if (hours < 48) return `${Math.round(hours)}h`;

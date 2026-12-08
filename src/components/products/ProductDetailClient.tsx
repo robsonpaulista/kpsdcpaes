@@ -1,20 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  CockpitEmpty,
-  CockpitPageHeader,
-  CockpitSegments,
-} from "@/components/shared/CockpitUi";
+  FileText,
+  History,
+  Info,
+  Save,
+  Workflow,
+} from "lucide-react";
+import { ProductDetailHeader } from "@/components/products/ProductDetailHeader";
+import { ProductionRouteSummary } from "@/components/products/ProductionRouteSummary";
+import { ProductionRouteTimeline } from "@/components/products/ProductionRouteTimeline";
 import {
   resolveProcessRoute,
   stepTypeLabel,
 } from "@/domain/production/process-route";
-import { ProductThumbnail } from "@/components/shared/ProductThumbnail";
+import { Alert, Button } from "@/components/ui";
+import { useCockpitPageTitle } from "@/hooks/useCockpitPageTitle";
 import { useFactoryLiveReload } from "@/hooks/useFactoryLiveReload";
 import { useFactoryRole } from "@/hooks/useFactoryRole";
 import { getFirestoreDb, isFirebaseConfigured } from "@/lib/firebase/client";
+import { formatMinutes } from "@/services/production-overview.service";
 import { listProductMappings } from "@/repositories/product-mappings.repository";
 import {
   getProductById,
@@ -28,29 +35,60 @@ import type {
   ProductMapping,
   ProductionLot,
 } from "@/types/production";
+import type { LucideIcon } from "lucide-react";
 
-type TabId = "geral" | "ficha" | "processo" | "tempos" | "historico";
+type TabId = "ficha" | "processo" | "historico";
 
-const TABS: Array<{ id: TabId; label: string }> = [
-  { id: "geral", label: "Geral" },
-  { id: "ficha", label: "Ficha Técnica" },
-  { id: "processo", label: "Processo" },
-  { id: "tempos", label: "Tempos" },
-  { id: "historico", label: "Histórico" },
+const TABS: Array<{ id: TabId; label: string; icon: LucideIcon }> = [
+  { id: "ficha", label: "Ficha Técnica", icon: FileText },
+  { id: "processo", label: "Processo produtivo", icon: Workflow },
+  { id: "historico", label: "Histórico", icon: History },
 ];
 
+function normalizeTab(raw: string | null): TabId {
+  if (raw === "ficha" || raw === "historico") return raw;
+  if (raw === "processo" || raw === "tempos" || raw === "geral" || raw === "rota") {
+    return "processo";
+  }
+  return "ficha";
+}
+
+function routesEqual(
+  a: ProcessRouteStep[],
+  b: ProcessRouteStep[],
+): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((step, i) => {
+    const other = b[i];
+    if (!other) return false;
+    return (
+      step.stepType === other.stepType &&
+      step.standardDurationMinutes === other.standardDurationMinutes &&
+      step.lateToleranceMinutes === other.lateToleranceMinutes
+    );
+  });
+}
+
 export function ProductDetailClient({ productId }: { productId: string }) {
+  useCockpitPageTitle("Produtos");
   const { can } = useFactoryRole();
   const canEditRoute = can("manageCatalog");
   const [product, setProduct] = useState<Product | null>(null);
   const [mappings, setMappings] = useState<ProductMapping[]>([]);
   const [lots, setLots] = useState<ProductionLot[]>([]);
   const [routeDraft, setRouteDraft] = useState<ProcessRouteStep[]>([]);
-  const [tab, setTab] = useState<TabId>("geral");
+  const [savedRoute, setSavedRoute] = useState<ProcessRouteStep[]>([]);
+  const [tab, setTab] = useState<TabId>("ficha");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    setTab(normalizeTab(params.get("tab")));
+  }, []);
 
   const load = useCallback(
     async (opts?: { silent?: boolean }) => {
@@ -73,8 +111,10 @@ export function ProductDetailClient({ productId }: { productId: string }) {
           setError("Produto não encontrado.");
           return;
         }
+        const route = await resolveRouteForProduct(db, found);
         setProduct(found);
-        setRouteDraft(await resolveRouteForProduct(db, found));
+        setRouteDraft(route);
+        setSavedRoute(route);
         setMappings(
           allMappings.filter((m) => m.productId === found.id && m.active),
         );
@@ -98,8 +138,24 @@ export function ProductDetailClient({ productId }: { productId: string }) {
 
   useFactoryLiveReload(load);
 
+  const dirty = useMemo(
+    () => !routesEqual(routeDraft, savedRoute),
+    [routeDraft, savedRoute],
+  );
+
+  const totalMinutes = useMemo(
+    () =>
+      routeDraft.reduce(
+        (sum, step) => sum + (Number(step.standardDurationMinutes) || 0),
+        0,
+      ),
+    [routeDraft],
+  );
+
+  const hasCustomRoute = Boolean(product?.processRoute?.length);
+
   async function handleSaveRoute() {
-    if (!product || !canEditRoute) return;
+    if (!product || !canEditRoute || saving) return;
     setSaving(true);
     setSaveMessage(null);
     setError(null);
@@ -120,8 +176,10 @@ export function ProductDetailClient({ productId }: { productId: string }) {
         ...product,
         processRoute: cleaned,
       });
+      const next = resolveProcessRoute(updated.processRoute);
       setProduct(updated);
-      setRouteDraft(resolveProcessRoute(updated.processRoute));
+      setRouteDraft(next);
+      setSavedRoute(next);
       setSaveMessage(
         "Rota salva. Novos lotes liberados usam estes tempos (snapshot).",
       );
@@ -141,259 +199,256 @@ export function ProductDetailClient({ productId }: { productId: string }) {
     setRouteDraft((prev) =>
       prev.map((s) => (s.stepType === stepType ? { ...s, ...patch } : s)),
     );
+    setSaveMessage(null);
+  }
+
+  function selectTab(next: TabId) {
+    setTab(next);
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", next);
+    window.history.replaceState({}, "", url.toString());
   }
 
   if (loading) {
-    return <p className="text-sm text-dc-text-secondary">Carregando…</p>;
+    return (
+      <div className="space-y-4" aria-busy="true">
+        <div className="h-8 w-48 animate-pulse rounded bg-[var(--factory-border)]" />
+        <div className="h-44 animate-pulse rounded-[14px] border border-[var(--factory-border)] bg-[var(--factory-surface)]" />
+        <div className="h-10 w-80 animate-pulse rounded-[12px] bg-[var(--factory-border)]" />
+      </div>
+    );
   }
 
   if (!product) {
     return (
       <div className="space-y-4">
-        <CockpitPageHeader
-          eyebrow="Catálogo"
-          title="Produto"
-          actions={
-            <Link href="/app/products" className="dc-btn-secondary h-10 px-3 text-sm">
-              ← Produtos
-            </Link>
-          }
-        />
-        <CockpitEmpty
-          title={error ?? "Produto não encontrado"}
-          detail="Volte à lista ou semee o catálogo DC Pães."
-          action={
-            <Link href="/app/products" className="dc-btn-primary">
-              Ver produtos
-            </Link>
-          }
-        />
+        <Alert tone="critical">{error ?? "Produto não encontrado"}</Alert>
+        <Button href="/app/products" variant="secondary" size="sm">
+          ← Voltar aos produtos
+        </Button>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <CockpitPageHeader
-        eyebrow="Produto"
-        title={product.name}
-        description={`${product.code}${product.active ? " · ativo" : " · inativo"}`}
-        actions={
-          <Link href="/app/products" className="dc-btn-secondary h-10 px-3 text-sm">
-            ← Produtos
-          </Link>
-        }
-      />
+    <div className="factory-fade-in space-y-4 lg:space-y-[18px]">
+      <ProductDetailHeader product={product} mappings={mappings} />
 
-      {product.imageUrl ? (
-        <div className="flex items-start gap-4">
-          <ProductThumbnail
-            imageUrl={product.imageUrl}
-            alt={product.name}
-            size="lg"
-            className="!size-28 !rounded-[14px]"
-          />
-          <p className="max-w-md text-sm text-dc-text-secondary">
-            Imagem do catálogo DC Pães vinculada a este SKU.
-          </p>
-        </div>
-      ) : null}
+      <nav
+        aria-label="Navegação do produto"
+        className="inline-flex max-w-full flex-wrap gap-1 rounded-[12px] border border-[var(--factory-border)] bg-[var(--factory-surface)] p-1"
+        role="tablist"
+      >
+        {TABS.map((item) => {
+          const Icon = item.icon;
+          const active = item.id === tab;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              data-active={active ? "true" : "false"}
+              onClick={() => selectTab(item.id)}
+              className="factory-module-tab focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--factory-brand)]"
+            >
+              <Icon
+                className="factory-module-tab__icon"
+                strokeWidth={1.75}
+                aria-hidden
+              />
+              {item.label}
+            </button>
+          );
+        })}
+      </nav>
 
-      <CockpitSegments
-        activeId={tab}
-        onSelect={(id) => setTab(id as TabId)}
-        items={TABS.map((item) => ({ id: item.id, label: item.label }))}
-      />
-
-      {error ? (
-        <p className="rounded-[12px] border border-danger/25 bg-danger-soft px-4 py-2.5 text-sm text-danger">
-          {error}
-        </p>
-      ) : null}
-
-      {tab === "geral" ? (
-        <dl className="dc-panel space-y-3 px-5 py-5">
-          <Row label="Código" value={product.code} />
-          <Row label="Nome" value={product.name} />
-          <Row
-            label="Peso nominal"
-            value={
-              product.nominalWeight != null
-                ? `${product.nominalWeight} ${product.unit ?? "g"}`
-                : "—"
-            }
-          />
-          <Row
-            label="Código ERP"
-            value={product.externalProductCode ?? "—"}
-          />
-          <Row
-            label="Mapeamentos ativos"
-            value={
-              mappings.length === 0
-                ? "Nenhum — configure no PCP se a OP vier bloqueada"
-                : mappings
-                    .map((m) => `${m.sourceSystem}:${m.externalProductCode}`)
-                    .join(" · ")
-            }
-          />
-          <Row
-            label="Rota de tempos"
-            value={
-              product.processRoute?.length
-                ? "Configurada neste produto"
-                : "Usando padrão da fábrica (Configurações › Estações)"
-            }
-          />
-        </dl>
-      ) : null}
+      {error ? <Alert tone="critical">{error}</Alert> : null}
 
       {tab === "ficha" ? (
-        <div className="dc-panel border-dashed px-5 py-5">
-          <p className="dc-eyebrow">Receita</p>
-          <p className="mt-2 text-sm font-semibold tracking-tight text-dc-text">
-            Ficha técnica
+        <section className="rounded-[14px] border border-dashed border-[var(--factory-border)] bg-[var(--factory-surface)] px-5 py-5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--factory-text-muted)]">
+            Receita
           </p>
-          <p className="mt-2 text-sm text-dc-text-secondary">
+          <h3 className="mt-1 font-display text-[15px] font-bold text-[var(--factory-text-primary)]">
+            Ficha técnica
+          </h3>
+          <p className="mt-2 max-w-2xl text-sm text-[var(--factory-text-secondary)]">
             Aguardando ficha oficial validada pela operação. O Factory OS{" "}
-            <strong className="font-semibold text-dc-text">não inventa</strong>{" "}
+            <strong className="font-semibold text-[var(--factory-text-primary)]">
+              não inventa
+            </strong>{" "}
             ingredientes nem quantidades industriais.
           </p>
-          <p className="mt-3 text-xs text-dc-text-muted">
-            Quando existir, a ficha será snapshot por lote (Doc 10) — alteração
-            futura da receita não muda produção já registrada.
+          <p className="mt-3 text-xs text-[var(--factory-text-muted)]">
+            Quando existir, a ficha será snapshot por lote — alteração futura da
+            receita não muda produção já registrada.
           </p>
-        </div>
+        </section>
       ) : null}
 
-      {tab === "processo" || tab === "tempos" ? (
-        <div className="dc-panel px-5 py-5">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <p className="dc-eyebrow">
-                {tab === "processo" ? "Rota" : "Tempos"}
-              </p>
-              <p className="mt-1 text-sm font-semibold tracking-tight text-dc-text">
-                {tab === "processo" ? "Rota de processo" : "Tempos padrão"}
-              </p>
-              <p className="mt-1 max-w-2xl text-xs text-dc-text-muted">
-                Salvo no produto. Na liberação da OP, a rota é{" "}
-                <strong className="text-dc-text">copiada para o lote</strong> —
-                mudanças depois não alteram lotes já liberados.
-              </p>
+      {tab === "processo" ? (
+        <section className="space-y-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <Workflow
+                className="size-4 text-[var(--factory-brand)]"
+                strokeWidth={1.75}
+                aria-hidden
+              />
+              <h3 className="font-display text-[15px] font-bold text-[var(--factory-text-primary)]">
+                Processo produtivo
+              </h3>
             </div>
-            {canEditRoute ? (
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => void handleSaveRoute()}
-                className="dc-btn-primary h-10 px-3 text-xs disabled:opacity-50"
-              >
-                {saving ? "Salvando…" : "Salvar rota"}
-              </button>
-            ) : (
-              <p className="text-xs text-dc-text-muted">
-                Edição: Admin / Gestor
-              </p>
-            )}
-          </div>
-          {saveMessage ? (
-            <p className="mt-3 rounded-[12px] border border-success/25 bg-success-soft px-3 py-2 text-sm text-success">
-              {saveMessage}
+            <p className="mt-0.5 text-xs text-[var(--factory-text-secondary)]">
+              Sequência de fabricação, tempos padrão e tolerâncias
             </p>
-          ) : null}
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="text-xs text-dc-text-muted">
-                  <th className="pb-2 font-medium">#</th>
-                  <th className="pb-2 font-medium">Etapa</th>
-                  <th className="pb-2 font-medium">Tempo (min)</th>
-                  <th className="pb-2 font-medium">Tolerância</th>
-                </tr>
-              </thead>
-              <tbody>
-                {routeDraft.map((step) => (
-                  <tr
-                    key={step.stepType}
-                    className="border-t border-dc-border/60"
-                  >
-                    <td className="py-2.5 tabular-nums text-dc-text-muted">
-                      {step.sequence}
-                    </td>
-                    <td className="py-2.5 font-medium text-dc-text">
-                      {stepTypeLabel(step.stepType)}
-                    </td>
-                    <td className="py-2.5">
-                      {canEditRoute ? (
-                        <input
-                          type="number"
-                          min={1}
-                          value={step.standardDurationMinutes}
-                          onChange={(e) =>
-                            updateStep(step.stepType, {
-                              standardDurationMinutes:
-                                Number(e.target.value) || 1,
-                            })
-                          }
-                          className="h-9 w-20 rounded-[10px] border border-dc-border bg-dc-bg px-2 tabular-nums text-dc-text outline-none focus:border-dc-orange"
-                        />
-                      ) : (
-                        <span className="tabular-nums text-dc-text-secondary">
-                          {step.standardDurationMinutes} min
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-2.5">
-                      {canEditRoute ? (
-                        <input
-                          type="number"
-                          min={0}
-                          value={step.lateToleranceMinutes}
-                          onChange={(e) =>
-                            updateStep(step.stepType, {
-                              lateToleranceMinutes:
-                                Number(e.target.value) || 0,
-                            })
-                          }
-                          className="h-9 w-20 rounded-[10px] border border-dc-border bg-dc-bg px-2 tabular-nums text-dc-text outline-none focus:border-dc-orange"
-                        />
-                      ) : (
-                        <span className="tabular-nums text-dc-text-secondary">
-                          +{step.lateToleranceMinutes} min
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
           </div>
-        </div>
+
+          <ProductionRouteSummary
+            totalLabel={formatMinutes(totalMinutes)}
+            stepCount={routeDraft.length}
+            originLabel={
+              hasCustomRoute
+                ? "Rota personalizada"
+                : "Padrão da fábrica"
+            }
+            originCustom={hasCustomRoute}
+          />
+
+          <div className="rounded-[14px] border border-[var(--factory-border)] bg-[var(--factory-surface)] px-4 py-5 sm:px-5">
+            <ProductionRouteTimeline steps={routeDraft} />
+          </div>
+
+          <div className="rounded-[14px] border border-[var(--factory-border)] bg-[var(--factory-surface)] px-4 py-5 sm:px-5">
+            <h4 className="text-[13px] font-semibold text-[var(--factory-text-primary)]">
+              Configuração das etapas
+            </h4>
+            {saveMessage ? (
+              <p className="mt-3 rounded-[10px] border border-[var(--factory-success)]/25 bg-[var(--factory-success-bg)] px-3 py-2 text-sm text-[var(--factory-success)]">
+                {saveMessage}
+              </p>
+            ) : null}
+
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full min-w-[28rem] text-left text-sm">
+                <thead>
+                  <tr className="text-[11px] uppercase tracking-[0.06em] text-[var(--factory-text-muted)]">
+                    <th className="pb-2 font-semibold">#</th>
+                    <th className="pb-2 font-semibold">Etapa</th>
+                    <th className="pb-2 font-semibold">Tempo (min)</th>
+                    <th className="pb-2 font-semibold">Tolerância (min)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {routeDraft.map((step) => (
+                    <tr
+                      key={step.stepType}
+                      className="border-t border-[var(--factory-border)]"
+                    >
+                      <td className="py-2.5 font-mono text-[12px] tabular-nums text-[var(--factory-text-muted)]">
+                        {String(step.sequence).padStart(2, "0")}
+                      </td>
+                      <td className="py-2.5 font-medium text-[var(--factory-text-primary)]">
+                        {stepTypeLabel(step.stepType)}
+                      </td>
+                      <td className="py-2.5">
+                        {canEditRoute ? (
+                          <input
+                            type="number"
+                            min={1}
+                            value={step.standardDurationMinutes}
+                            onChange={(e) =>
+                              updateStep(step.stepType, {
+                                standardDurationMinutes:
+                                  Number(e.target.value) || 1,
+                              })
+                            }
+                            className="h-9 w-[4.5rem] rounded-[8px] border border-[var(--factory-border)] bg-[var(--factory-background)] px-2 font-mono text-[13px] tabular-nums text-[var(--factory-text-primary)] outline-none focus:border-[var(--factory-brand)]"
+                          />
+                        ) : (
+                          <span className="font-mono tabular-nums text-[var(--factory-text-secondary)]">
+                            {step.standardDurationMinutes}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2.5">
+                        {canEditRoute ? (
+                          <input
+                            type="number"
+                            min={0}
+                            value={step.lateToleranceMinutes}
+                            onChange={(e) =>
+                              updateStep(step.stepType, {
+                                lateToleranceMinutes:
+                                  Number(e.target.value) || 0,
+                              })
+                            }
+                            className="h-9 w-[4.5rem] rounded-[8px] border border-[var(--factory-border)] bg-[var(--factory-background)] px-2 font-mono text-[13px] tabular-nums text-[var(--factory-text-primary)] outline-none focus:border-[var(--factory-brand)]"
+                          />
+                        ) : (
+                          <span className="font-mono tabular-nums text-[var(--factory-text-secondary)]">
+                            {step.lateToleranceMinutes}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="mt-5 flex flex-col gap-3 border-t border-[var(--factory-border)] pt-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="inline-flex max-w-xl items-start gap-2 rounded-[10px] bg-[var(--factory-success-bg)] px-3 py-2.5 text-[12px] leading-snug text-[var(--factory-success)]">
+                <Info className="mt-0.5 size-3.5 shrink-0" strokeWidth={1.75} />
+                As alterações na rota serão aplicadas aos novos lotes. Lotes já
+                liberados preservam seus parâmetros originais.
+              </p>
+              {canEditRoute ? (
+                <button
+                  type="button"
+                  disabled={saving || !dirty}
+                  onClick={() => void handleSaveRoute()}
+                  className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-[8px] bg-[var(--factory-brand-dark)] px-4 text-[13px] font-semibold text-white transition-opacity disabled:opacity-45"
+                >
+                  <Save className="size-3.5" strokeWidth={1.75} aria-hidden />
+                  {saving ? "Salvando…" : "Salvar rota"}
+                </button>
+              ) : (
+                <p className="text-xs text-[var(--factory-text-muted)]">
+                  Edição: Admin / Gestor
+                </p>
+              )}
+            </div>
+          </div>
+        </section>
       ) : null}
 
       {tab === "historico" ? (
-        <div className="dc-panel px-5 py-5">
-          <p className="dc-eyebrow">Em curso</p>
-          <p className="mt-1 text-sm font-semibold tracking-tight text-dc-text">
-            Lotes ativos deste produto
+        <section className="rounded-[14px] border border-[var(--factory-border)] bg-[var(--factory-surface)] px-5 py-5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--factory-text-muted)]">
+            Em curso
           </p>
+          <h3 className="mt-1 font-display text-[15px] font-bold text-[var(--factory-text-primary)]">
+            Lotes ativos deste produto
+          </h3>
           {lots.length === 0 ? (
-            <p className="mt-3 text-sm text-dc-text-secondary">
+            <p className="mt-3 text-sm text-[var(--factory-text-secondary)]">
               Nenhum lote ativo no momento.
             </p>
           ) : (
-            <ul className="mt-3 divide-y divide-dc-border/70">
+            <ul className="mt-3 divide-y divide-[var(--factory-border)]">
               {lots.map((lot) => (
                 <li key={lot.id}>
                   <Link
                     href={`/app/cockpit/production/lots/${lot.id}`}
-                    className="flex items-center justify-between px-1 py-2.5 text-sm transition hover:bg-dc-surface-secondary"
+                    className="flex items-center justify-between px-1 py-2.5 text-sm transition-colors hover:bg-[var(--factory-header)]"
                   >
-                    <span className="font-semibold tabular-nums text-dc-orange">
+                    <span className="font-mono font-semibold tabular-nums text-[var(--factory-brand-dark)]">
                       {lot.lotCode}
                     </span>
-                    <span className="text-xs text-dc-text-secondary">
+                    <span className="text-xs text-[var(--factory-text-secondary)]">
                       {lot.currentStep
                         ? stepTypeLabel(lot.currentStep)
                         : lot.status}
@@ -403,26 +458,17 @@ export function ProductDetailClient({ productId }: { productId: string }) {
               ))}
             </ul>
           )}
-          <p className="mt-4 text-xs text-dc-text-muted">
+          <p className="mt-4 text-xs text-[var(--factory-text-muted)]">
             Histórico completo de lotes concluídos: use{" "}
             <Link
               href="/app/traceability"
-              className="font-medium text-dc-orange"
+              className="font-medium text-[var(--factory-brand-dark)]"
             >
               Rastreabilidade →
             </Link>
           </p>
-        </div>
+        </section>
       ) : null}
-    </div>
-  );
-}
-
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-dc-border/50 pb-2.5 last:border-0 last:pb-0">
-      <dt className="text-xs text-dc-text-muted">{label}</dt>
-      <dd className="text-sm font-medium text-dc-text">{value}</dd>
     </div>
   );
 }

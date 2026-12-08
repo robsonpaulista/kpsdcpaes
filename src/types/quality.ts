@@ -34,6 +34,8 @@ export interface QualityLossSignal {
   productionOrderId: string;
   productId: string;
   stepType: string;
+  /** Estação onde a perda foi apontada (quando o registro da etapa a possui). */
+  stationId?: string;
   lossQuantity: number;
   lossReason?: string;
   outputQuantity?: number;

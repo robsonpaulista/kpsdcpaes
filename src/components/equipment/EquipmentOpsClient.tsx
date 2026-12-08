@@ -2,39 +2,33 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AccessDeniedNote } from "@/components/access/AccessDeniedNote";
-import { EquipmentSubnav } from "@/components/equipment/EquipmentSubnav";
-import { StopEquipmentForm } from "@/components/equipment/StopEquipmentForm";
-import { ProductThumbnail } from "@/components/shared/ProductThumbnail";
-import { CockpitPageHeader } from "@/components/shared/CockpitUi";
 import {
-  Alert,
-  Button,
-  Card,
-  EmptyState,
-  SegmentedControl,
-  StatTile,
-  StatusBadge,
-  equipmentStatusTone,
-} from "@/components/ui";
+  AlertTriangle,
+  Box,
+  CheckCircle2,
+  CircleStop,
+  Layers,
+  Settings2,
+} from "lucide-react";
+import { AccessDeniedNote } from "@/components/access/AccessDeniedNote";
+import { EquipmentStatusPill } from "@/components/equipment/EquipmentStatusPill";
+import { EquipmentStopSheet } from "@/components/equipment/EquipmentStopSheet";
+import { EquipmentSubnav } from "@/components/equipment/EquipmentSubnav";
+import { EquipmentVisual } from "@/components/equipment/EquipmentVisual";
+import { ProductThumbnail } from "@/components/shared/ProductThumbnail";
+import { Alert, Button, EmptyState } from "@/components/ui";
 import { getStepDefinition, stepTypeLabel } from "@/domain/production/process-route";
-import { getStation } from "@/domain/production/stations";
+import { useCockpitPageTitle } from "@/hooks/useCockpitPageTitle";
 import { useFactoryLiveReload } from "@/hooks/useFactoryLiveReload";
 import { useFactoryRole } from "@/hooks/useFactoryRole";
 import { getFirestoreDb, isFirebaseConfigured } from "@/lib/firebase/client";
 import {
-  equipmentStatusLabel,
-  equipmentTypeLabel,
-} from "@/lib/labels/equipment";
-import {
   downtimeCategoryLabel,
   isMaintenanceOverdue,
 } from "@/lib/labels/maintenance";
-import { formatDateBr } from "@/lib/format/date";
 import {
   formatDurationClock,
   remainingMs,
-  timingToneClass,
 } from "@/lib/labels/timing";
 import { buildProductMaps } from "@/lib/products/product-maps";
 import { listOpenStepRuns } from "@/repositories/execution.repository";
@@ -84,9 +78,13 @@ function formatUnits(value: number | null | undefined): string {
 }
 
 /**
- * Visão operacional Doc 02 §67 — status do chão, não cadastro.
+ * Monitor operacional de Equipamentos — grade de cards.
  */
 export function EquipmentOpsClient() {
+  useCockpitPageTitle(
+    "Equipamentos",
+    "Gestão e disponibilidade dos ativos industriais",
+  );
   const { can, profile } = useFactoryRole();
   const canManage = can("manageEquipment");
   const actor = profile?.email ?? profile?.uid;
@@ -102,6 +100,7 @@ export function EquipmentOpsClient() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [stopTarget, setStopTarget] = useState<Equipment | null>(null);
   const [tick, setTick] = useState(0);
 
   const load = useCallback(async (opts?: { silent?: boolean }) => {
@@ -187,39 +186,51 @@ export function EquipmentOpsClient() {
     [runByEquipment],
   );
 
+  const opsBucket = useCallback(
+    (eq: Equipment): Filter | "other" => {
+      if (isOperating(eq)) return "operating";
+      if (
+        eq.status === "STOPPED" ||
+        eq.status === "MAINTENANCE" ||
+        eq.status === "UNAVAILABLE"
+      ) {
+        return "stopped";
+      }
+      if (eq.status === "AVAILABLE") return "available";
+      return "other";
+    },
+    [isOperating],
+  );
+
   const counts = useMemo(() => {
-    const operating = items.filter((e) => isOperating(e)).length;
-    const stopped = items.filter(
-      (e) =>
-        e.status === "STOPPED" ||
-        e.status === "MAINTENANCE" ||
-        e.status === "UNAVAILABLE",
-    ).length;
-    const available = items.filter(
-      (e) => e.status === "AVAILABLE" && !runByEquipment[e.id],
-    ).length;
+    let operating = 0;
+    let stopped = 0;
+    let available = 0;
+    for (const eq of items) {
+      const bucket = opsBucket(eq);
+      if (bucket === "operating") operating += 1;
+      else if (bucket === "stopped") stopped += 1;
+      else if (bucket === "available") available += 1;
+    }
     return { operating, stopped, available, total: items.length };
-  }, [items, isOperating, runByEquipment]);
+  }, [items, opsBucket]);
+
+  const overdueAlerts = useMemo(() => {
+    const list: Array<{ equipment: Equipment; maintenance: EquipmentMaintenance }> =
+      [];
+    for (const eq of items) {
+      const m = nextMaintenance.get(eq.id);
+      if (m && isMaintenanceOverdue(m)) {
+        list.push({ equipment: eq, maintenance: m });
+      }
+    }
+    return list;
+  }, [items, nextMaintenance]);
 
   const visible = useMemo(() => {
-    if (filter === "operating") {
-      return items.filter((e) => isOperating(e));
-    }
-    if (filter === "stopped") {
-      return items.filter(
-        (e) =>
-          e.status === "STOPPED" ||
-          e.status === "MAINTENANCE" ||
-          e.status === "UNAVAILABLE",
-      );
-    }
-    if (filter === "available") {
-      return items.filter(
-        (e) => e.status === "AVAILABLE" && !runByEquipment[e.id],
-      );
-    }
-    return items;
-  }, [items, filter, isOperating, runByEquipment]);
+    if (filter === "all") return items;
+    return items.filter((e) => opsBucket(e) === filter);
+  }, [items, filter, opsBucket]);
 
   async function handleStop(
     eq: Equipment,
@@ -256,41 +267,159 @@ export function EquipmentOpsClient() {
     }
   }
 
+  const summaryItems = [
+    {
+      key: "total" as const,
+      label: "Equipamentos",
+      value: counts.total,
+      icon: Box,
+      valueClass: "text-[var(--factory-text-primary)]",
+      iconClass: "text-[var(--factory-brand)]",
+      filter: "all" as Filter,
+    },
+    {
+      key: "operating" as const,
+      label: "Operando",
+      value: counts.operating,
+      icon: Layers,
+      valueClass: "text-[var(--factory-brand-dark)]",
+      iconClass: "text-[var(--factory-brand)]",
+      filter: "operating" as Filter,
+    },
+    {
+      key: "available" as const,
+      label: "Disponíveis",
+      value: counts.available,
+      icon: CheckCircle2,
+      valueClass: "text-[var(--factory-success)]",
+      iconClass: "text-[var(--factory-success)]",
+      filter: "available" as Filter,
+    },
+    {
+      key: "stopped" as const,
+      label: "Parados",
+      value: counts.stopped,
+      icon: CircleStop,
+      valueClass:
+        counts.stopped > 0
+          ? "text-[var(--factory-danger)]"
+          : "text-[var(--factory-text-primary)]",
+      iconClass: "text-[var(--factory-danger)]",
+      filter: "stopped" as Filter,
+    },
+  ];
+
   return (
-    <div className="space-y-6">
-      <CockpitPageHeader
-        eyebrow="Chão"
-        title="Equipamentos"
-        description="Status operacional · parada tira o recurso da fila do Floor."
-        actions={
-          <Button href="/app/settings/equipment" variant="secondary" size="sm">
-            Cadastro →
-          </Button>
-        }
-      />
-
-      <EquipmentSubnav />
-
-      <div className="grid gap-3 sm:grid-cols-3">
-        <StatTile label="Operando" value={counts.operating} tone="ink" />
-        <StatTile
-          label="Parados"
-          value={counts.stopped}
-          tone={counts.stopped > 0 ? "critical" : "ink"}
-        />
-        <StatTile label="Disponíveis" value={counts.available} tone="ink" />
+    <div className="factory-fade-in factory-equipment-monitor space-y-4 lg:space-y-[18px]">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <EquipmentSubnav />
+        <Button
+          href="/app/settings/equipment"
+          variant="secondary"
+          size="sm"
+          className="gap-1.5"
+        >
+          <Settings2 className="size-3.5" strokeWidth={1.75} aria-hidden />
+          Cadastro
+        </Button>
       </div>
 
-      <SegmentedControl
-        activeId={filter}
-        onSelect={(id) => setFilter(id as Filter)}
-        items={[
-          { id: "all", label: "Todos", count: counts.total },
-          { id: "operating", label: "Operando", count: counts.operating },
-          { id: "stopped", label: "Parados", count: counts.stopped },
-          { id: "available", label: "Disponíveis", count: counts.available },
-        ]}
-      />
+      <section
+        aria-label="Resumo operacional"
+        className="overflow-hidden rounded-[12px] border border-[var(--factory-border)] bg-[var(--factory-surface)]"
+      >
+        <ul className="grid grid-cols-2 divide-x divide-y divide-[var(--factory-border)] sm:grid-cols-4 sm:divide-y-0">
+          {summaryItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <li key={item.key}>
+                <button
+                  type="button"
+                  onClick={() => setFilter(item.filter)}
+                  className="flex min-h-[72px] w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[var(--factory-header)]"
+                >
+                  <Icon
+                    className={`size-4 shrink-0 ${item.iconClass}`}
+                    strokeWidth={1.75}
+                    aria-hidden
+                  />
+                  <div className="min-w-0">
+                    <p
+                      className={`font-display text-xl font-extrabold leading-none tabular-nums ${item.valueClass}`}
+                    >
+                      {item.value}
+                    </p>
+                    <p className="mt-1 text-[11px] text-[var(--factory-text-secondary)]">
+                      {item.label}
+                    </p>
+                  </div>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      {overdueAlerts.length > 0 ? (
+        <Link
+          href="/app/equipment/maintenance"
+          className="flex items-center gap-3 rounded-[12px] border border-[color-mix(in_srgb,var(--factory-warning)_35%,var(--factory-border))] bg-[var(--factory-warning-bg)] px-4 py-3 transition-opacity hover:opacity-90"
+        >
+          <AlertTriangle
+            className="size-4 shrink-0 text-[var(--factory-warning)]"
+            strokeWidth={1.75}
+          />
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-semibold text-[var(--factory-warning)]">
+              {overdueAlerts.length} manutenção
+              {overdueAlerts.length === 1 ? "" : "ões"} preventiva
+              {overdueAlerts.length === 1 ? "" : "s"} atrasada
+              {overdueAlerts.length === 1 ? "" : "s"}
+            </p>
+            <p className="truncate text-[12px] text-[var(--factory-text-secondary)]">
+              {overdueAlerts[0]!.equipment.name} ·{" "}
+              {overdueAlerts[0]!.maintenance.title}
+            </p>
+          </div>
+          <span className="text-[12px] font-semibold text-[var(--factory-brand-dark)]">
+            →
+          </span>
+        </Link>
+      ) : null}
+
+      <div
+        className="inline-flex flex-wrap gap-1 rounded-[10px] border border-[var(--factory-border)] bg-[var(--factory-surface)] p-1"
+        role="tablist"
+        aria-label="Filtro de equipamentos"
+      >
+        {(
+          [
+            { id: "all", label: "Todos", count: counts.total },
+            { id: "operating", label: "Operando", count: counts.operating },
+            { id: "available", label: "Disponíveis", count: counts.available },
+            { id: "stopped", label: "Parados", count: counts.stopped },
+          ] as const
+        ).map((item) => {
+          const active = filter === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setFilter(item.id)}
+              className={`rounded-[8px] px-3 py-1.5 text-[13px] font-semibold transition-colors ${
+                active
+                  ? "bg-[var(--factory-brand-surface)] text-[var(--factory-brand-dark)]"
+                  : "text-[var(--factory-text-secondary)] hover:bg-[var(--factory-neutral-bg)]"
+              }`}
+            >
+              {item.label}{" "}
+              <span className="font-mono tabular-nums">{item.count}</span>
+            </button>
+          );
+        })}
+      </div>
 
       {message ? <Alert tone="good">{message}</Alert> : null}
       {error ? <Alert tone="critical">{error}</Alert> : null}
@@ -299,21 +428,25 @@ export function EquipmentOpsClient() {
       ) : null}
 
       {loading ? (
-        <p className="text-sm text-[var(--ink-2)]">Carregando…</p>
+        <div className="factory-equipment-grid" aria-busy="true">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div
+              key={i}
+              className="h-[160px] animate-pulse rounded-[14px] border border-[var(--factory-border)] bg-[var(--factory-surface)]"
+            />
+          ))}
+        </div>
       ) : visible.length === 0 ? (
         <EmptyState
           title="Nenhum equipamento neste filtro"
-          detail="Semee o catálogo ou mude o filtro."
+          detail="Cadastre equipamentos ou mude o filtro."
           action={
             <Button href="/app/settings/equipment">Semear catálogo →</Button>
           }
         />
       ) : (
-        <ul className="space-y-3">
+        <ul className="factory-equipment-grid">
           {visible.map((eq) => {
-            const station = eq.stationId
-              ? getStation(eq.stationId)
-              : undefined;
             const run = runByEquipment[eq.id];
             const mins = stoppedMinutes(eq.stoppedAt);
             const canStop =
@@ -330,177 +463,175 @@ export function EquipmentOpsClient() {
                 eq.status === "MAINTENANCE" ||
                 eq.status === "UNAVAILABLE");
             const upcoming = nextMaintenance.get(eq.id);
-            const stopped =
-              eq.status === "STOPPED" ||
-              eq.status === "MAINTENANCE" ||
-              eq.status === "UNAVAILABLE";
             const operating = isOperating(eq);
 
             let timerLine: string | null = null;
-            let timerClass = "text-[var(--ink-2)]";
+            let timerTone = "text-[var(--factory-text-secondary)]";
+            let timerHint = "Tempo restante";
             if (run?.expectedFinishAt) {
               const left = remainingMs(run.expectedFinishAt);
-              timerLine =
-                left >= 0
-                  ? formatDurationClock(left)
-                  : `+${formatDurationClock(-left)}`;
-              if (run.timing) timerClass = timingToneClass(run.timing);
+              if (left >= 0) {
+                timerLine = formatDurationClock(left);
+                timerTone =
+                  run.timing === "ATTENTION"
+                    ? "text-[var(--factory-warning)]"
+                    : "text-[var(--factory-text-primary)]";
+              } else {
+                timerLine = `+${formatDurationClock(-left)}`;
+                timerTone = "text-[var(--factory-danger)]";
+                timerHint = "Tempo excedido";
+              }
             }
 
             return (
               <li key={eq.id}>
-                <Card
-                  className="px-5 py-4"
-                  tone={
-                    stopped
-                      ? "critical"
-                      : operating
-                        ? "good"
-                        : "default"
-                  }
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <Link
-                        href={`/app/equipment/${encodeURIComponent(eq.id)}`}
-                        className="font-mono text-sm font-semibold tabular-nums tracking-tight text-[var(--ink)] transition-colors duration-150 hover:text-[var(--accent-strong)]"
-                      >
-                        {eq.code}
-                      </Link>
-                      <p className="mt-0.5 text-sm text-[var(--ink)]">
-                        {eq.name}
-                      </p>
-                      <p className="mt-0.5 text-xs text-[var(--muted)]">
-                        {equipmentTypeLabel(eq.type)}
-                        {station ? ` · ${station.label}` : ""}
-                      </p>
-                    </div>
-                    <StatusBadge
-                      status={
-                        operating
-                          ? "good"
-                          : equipmentStatusTone(eq.status)
-                      }
-                    >
-                      {operating
-                        ? "OPERANDO"
-                        : equipmentStatusLabel(eq.status)}
-                      {mins != null && eq.status === "STOPPED"
-                        ? ` · ${mins} min`
-                        : ""}
-                    </StatusBadge>
-                  </div>
+                <article className="flex h-full min-w-0 flex-col rounded-[14px] border border-[var(--factory-border)] bg-[var(--factory-surface)] p-3.5">
+                  <div className="flex gap-3">
+                    <EquipmentVisual type={eq.type} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-mono text-[12px] font-semibold tabular-nums text-[var(--factory-text-primary)]">
+                            {eq.code}
+                          </p>
+                          <p className="mt-0.5 truncate text-[13px] font-semibold text-[var(--factory-text-primary)]">
+                            {eq.name}
+                          </p>
+                        </div>
+                        <EquipmentStatusPill
+                          status={eq.status}
+                          operating={operating}
+                        />
+                      </div>
 
-                  {run ? (
-                    <div className="mt-3 flex gap-3 rounded-[12px] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-3">
-                      <ProductThumbnail
-                        imageUrl={run.imageUrl}
-                        alt={run.productName}
-                        size="sm"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="min-w-0 truncate text-sm font-semibold text-[var(--ink)]">
-                            {run.productName}
+                      {run ? (
+                        <div className="mt-2.5 space-y-1.5">
+                          <div className="flex items-center gap-2">
+                            <ProductThumbnail
+                              imageUrl={run.imageUrl}
+                              alt={run.productName}
+                              size="sm"
+                              className="!size-8 rounded-[6px]"
+                            />
+                            <p className="min-w-0 truncate text-[12px] font-medium text-[var(--factory-text-primary)]">
+                              {run.productName}
+                            </p>
+                          </div>
+                          <p className="font-mono text-[11px] tabular-nums text-[var(--factory-text-secondary)]">
+                            {run.lotCode}
+                            {run.orderNumber ? ` · OP ${run.orderNumber}` : ""}
+                            {` · ${run.stepLabel}`}
                           </p>
                           {timerLine ? (
-                            <p
-                              className={`shrink-0 font-mono text-base font-bold tabular-nums tracking-tight ${timerClass}`}
-                            >
-                              {timerLine}
+                            <div>
+                              <p
+                                className={`font-mono text-[1.25rem] font-bold leading-none tabular-nums tracking-tight ${timerTone}`}
+                              >
+                                {timerLine}
+                              </p>
+                              <p className="mt-0.5 text-[11px] text-[var(--factory-text-muted)]">
+                                {timerHint}
+                                {run.plannedQuantity != null
+                                  ? ` · ${formatUnits(run.plannedQuantity)}`
+                                  : ""}
+                              </p>
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : eq.status === "AVAILABLE" ? (
+                        <p className="mt-3 inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--factory-success)]">
+                          <CheckCircle2 className="size-3.5" strokeWidth={1.75} />
+                          Pronto para produção
+                        </p>
+                      ) : eq.status === "STOPPED" ||
+                        eq.status === "MAINTENANCE" ||
+                        eq.status === "UNAVAILABLE" ? (
+                        <div className="mt-3 space-y-1">
+                          <p className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--factory-danger)]">
+                            <CircleStop className="size-3.5" strokeWidth={1.75} />
+                            Equipamento parado
+                          </p>
+                          {eq.stopCategory || eq.stopReason ? (
+                            <p className="text-[11px] text-[var(--factory-text-secondary)]">
+                              {eq.stopCategory
+                                ? downtimeCategoryLabel(eq.stopCategory)
+                                : "Motivo"}
+                              {eq.stopReason ? `: ${eq.stopReason}` : ""}
+                            </p>
+                          ) : null}
+                          {mins != null && eq.status === "STOPPED" ? (
+                            <p className="font-mono text-[11px] tabular-nums text-[var(--factory-text-muted)]">
+                              {mins} min parado
                             </p>
                           ) : null}
                         </div>
-                        <p className="mt-0.5 text-xs text-[var(--ink-2)]">
-                          <Link
-                            href={`/app/cockpit/production/lots/${encodeURIComponent(run.lotId)}`}
-                            className="font-mono font-semibold tabular-nums text-[var(--accent)] hover:underline"
-                          >
-                            {run.lotCode}
-                          </Link>
-                          {run.orderNumber ? ` · OP ${run.orderNumber}` : ""}
-                          {` · ${run.stepLabel}`}
+                      ) : null}
+
+                      {upcoming && isMaintenanceOverdue(upcoming) ? (
+                        <p className="mt-2 rounded-[8px] bg-[var(--factory-danger-bg)] px-2 py-1 text-[11px] font-semibold text-[var(--factory-danger)]">
+                          Manutenção atrasada · {upcoming.title}
                         </p>
-                        <p className="mt-0.5 text-xs text-[var(--muted)]">
-                          {run.plannedQuantity != null
-                            ? `Qtde ${formatUnits(run.plannedQuantity)}`
-                            : "Sem qtde planejada"}
-                          {run.timing === "LATE"
-                            ? " · Atraso"
-                            : run.timing === "ATTENTION"
-                              ? " · Atenção"
-                              : run.timing === "ON_TIME"
-                                ? " · No prazo"
-                                : ""}
-                        </p>
-                      </div>
+                      ) : null}
                     </div>
-                  ) : null}
+                  </div>
 
-                  {eq.stopCategory || eq.stopReason ? (
-                    <p className="mt-2 text-xs text-[var(--muted)]">
-                      {eq.stopCategory
-                        ? downtimeCategoryLabel(eq.stopCategory)
-                        : "Motivo"}
-                      {eq.stopReason ? `: ${eq.stopReason}` : ""}
-                    </p>
-                  ) : null}
-
-                  {upcoming ? (
-                    <p
-                      className={`mt-2 text-xs ${
-                        isMaintenanceOverdue(upcoming)
-                          ? "font-semibold text-[var(--critical)]"
-                          : "text-[var(--ink-2)]"
-                      }`}
+                  <div className="mt-auto flex flex-wrap gap-2 border-t border-[var(--factory-border)] pt-3">
+                    <Button
+                      href={`/app/equipment/${encodeURIComponent(eq.id)}`}
+                      variant="secondary"
+                      size="sm"
+                      className="flex-1"
                     >
-                      {isMaintenanceOverdue(upcoming)
-                        ? "Manutenção atrasada"
-                        : "Próxima manutenção"}
-                      : {upcoming.title} · {formatDateBr(upcoming.scheduledDate)}
-                    </p>
-                  ) : null}
-
-                  {canManage ? (
-                    <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-4">
-                      {canStop ? (
-                        <StopEquipmentForm
-                          compact
-                          busy={busyId === eq.id}
-                          onStop={(input) => handleStop(eq, input)}
-                        />
-                      ) : null}
-                      {inMaintenance ? (
-                        <Button
-                          href="/app/equipment/maintenance"
-                          variant="secondary"
-                          size="sm"
-                        >
-                          Em manutenção · concluir →
-                        </Button>
-                      ) : null}
-                      {canRelease ? (
-                        <Button
-                          size="sm"
-                          disabled={busyId === eq.id}
-                          onClick={() => void handleRelease(eq)}
-                        >
-                          Liberar
-                        </Button>
-                      ) : null}
-                      {operating ? (
-                        <p className="text-[11px] text-[var(--muted)]">
-                          Em uso — finalize a etapa no Floor para liberar.
-                        </p>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </Card>
+                      Ver detalhes
+                    </Button>
+                    {canStop ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setStopTarget(eq)}
+                      >
+                        Registrar parada
+                      </Button>
+                    ) : null}
+                    {inMaintenance ? (
+                      <Button
+                        href="/app/equipment/maintenance"
+                        variant="secondary"
+                        size="sm"
+                      >
+                        Consultar manutenção
+                      </Button>
+                    ) : null}
+                    {canRelease ? (
+                      <Button
+                        size="sm"
+                        disabled={busyId === eq.id}
+                        onClick={() => void handleRelease(eq)}
+                      >
+                        Encerrar parada
+                      </Button>
+                    ) : null}
+                    {operating ? (
+                      <p className="w-full text-[11px] text-[var(--factory-text-muted)]">
+                        Em uso — finalize a etapa no Floor para liberar.
+                      </p>
+                    ) : null}
+                  </div>
+                </article>
               </li>
             );
           })}
         </ul>
       )}
+
+      <EquipmentStopSheet
+        equipment={stopTarget}
+        busy={busyId === stopTarget?.id}
+        onClose={() => setStopTarget(null)}
+        onStop={(input) =>
+          stopTarget ? handleStop(stopTarget, input) : Promise.resolve(false)
+        }
+      />
     </div>
   );
 }

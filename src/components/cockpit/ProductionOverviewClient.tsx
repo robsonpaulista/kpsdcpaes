@@ -1,19 +1,26 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { OverviewBarChart } from "@/components/cockpit/OverviewBarChart";
-import { OverviewColumnChart } from "@/components/cockpit/OverviewColumnChart";
-import { OverviewDonutChart } from "@/components/cockpit/OverviewDonutChart";
-import { OverviewLineChart } from "@/components/cockpit/OverviewLineChart";
-import { CockpitPageHeader } from "@/components/shared/CockpitUi";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Alert,
-  Button,
-  EmptyState,
-  Input,
-  StatTile,
-} from "@/components/ui";
+  ChartNoAxesCombined,
+  Gauge,
+  Package,
+  Target,
+} from "lucide-react";
+import { FactoryMetricCard } from "@/components/factory/FactoryMetricCard";
+import {
+  FactoryPeriodFilter,
+  type FactoryPeriodPreset,
+} from "@/components/factory/FactoryPeriodFilter";
+import { FactoryProductRanking } from "@/components/factory/FactoryProductRanking";
+import { FactoryProductionTrend } from "@/components/factory/FactoryProductionTrend";
+import { FactoryShiftDistribution } from "@/components/factory/FactoryShiftDistribution";
+import { FactoryStageLosses } from "@/components/factory/FactoryStageLosses";
+import { FactoryStageTimingChart } from "@/components/factory/FactoryStageTimingChart";
+import { FactoryTimingSummary } from "@/components/factory/FactoryTimingSummary";
+import { Alert, EmptyState } from "@/components/ui";
 import { formatBrl } from "@/domain/cockpit/format-dashboard";
+import { useCockpitPageTitle } from "@/hooks/useCockpitPageTitle";
 import { useFactoryLiveReload } from "@/hooks/useFactoryLiveReload";
 import { getFirestoreDb, isFirebaseConfigured } from "@/lib/firebase/client";
 import { formatDateBr } from "@/lib/format/date";
@@ -35,10 +42,45 @@ function formatPct(n: number | null): string {
   return `${n.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
 }
 
+function periodsEqual(
+  a: ProductionOverviewPeriod,
+  b: ProductionOverviewPeriod,
+): boolean {
+  return a.dateFrom === b.dateFrom && a.dateTo === b.dateTo;
+}
+
+function resolvePreset(period: ProductionOverviewPeriod): FactoryPeriodPreset {
+  if (periodsEqual(period, overviewPeriodPreset(1))) return "1";
+  if (periodsEqual(period, overviewPeriodPreset(7))) return "7";
+  if (periodsEqual(period, overviewPeriodPreset(30))) return "30";
+  return "custom";
+}
+
+function adherenceTone(
+  pct: number | null,
+): "default" | "success" | "warning" | "danger" | "neutral" {
+  if (pct == null) return "neutral";
+  if (pct >= 95) return "success";
+  if (pct >= 80) return "warning";
+  return "danger";
+}
+
+function yieldTone(
+  lossUnits: number,
+  yieldPercent: number | null,
+): "default" | "success" | "warning" | "danger" | "neutral" {
+  if (yieldPercent == null) return "neutral";
+  if (lossUnits <= 0) return "success";
+  if (yieldPercent >= 95) return "warning";
+  return "danger";
+}
+
 /**
- * Produção · Visão Geral — KPIs e gráficos do período selecionado.
+ * Produção · Indicadores — KPIs e gráficos do período selecionado.
  */
 export function ProductionOverviewClient() {
+  useCockpitPageTitle("Produção", "Desempenho e execução industrial");
+
   const [period, setPeriod] = useState<ProductionOverviewPeriod>(
     defaultOverviewPeriod,
   );
@@ -64,7 +106,7 @@ export function ProductionOverviewClient() {
         setMetrics(data);
       } catch (err) {
         setError(
-          err instanceof Error ? err.message : "Falha ao carregar visão geral",
+          err instanceof Error ? err.message : "Falha ao carregar indicadores",
         );
         if (!opts?.silent) setMetrics(null);
       } finally {
@@ -102,100 +144,59 @@ export function ProductionOverviewClient() {
       ? formatDateBr(period.dateFrom)
       : `${formatDateBr(period.dateFrom)} – ${formatDateBr(period.dateTo)}`;
 
-  return (
-    <div className="space-y-6">
-      <CockpitPageHeader
-        eyebrow="Produção"
-        title="Visão Geral"
-        description="Produção, aderência, eficiência, tempos e perdas no período selecionado."
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <Button href="/app/cockpit/production" variant="secondary" size="sm">
-              Ao vivo →
-            </Button>
-            <Button href="/app/quality/losses" variant="secondary" size="sm">
-              Perdas →
-            </Button>
-          </div>
+  const activePreset = useMemo(() => resolvePreset(draft), [draft]);
+
+  const adherenceBadge =
+    metrics?.adherencePercent != null
+      ? {
+          label: `${metrics.adherencePercent - 100 >= 0 ? "+" : ""}${(
+            Math.round((metrics.adherencePercent - 100) * 10) / 10
+          )
+            .toLocaleString("pt-BR", { maximumFractionDigits: 1 })} pp`,
+          tone: adherenceTone(metrics.adherencePercent) as
+            | "success"
+            | "warning"
+            | "danger"
+            | "neutral",
         }
+      : undefined;
+
+  return (
+    <div className="factory-fade-in space-y-4 lg:space-y-[18px]">
+      <FactoryPeriodFilter
+        dateFrom={draft.dateFrom}
+        dateTo={draft.dateTo}
+        appliedLabel={periodLabel}
+        activePreset={activePreset}
+        loading={loading}
+        onPreset={(id) => {
+          const days = id === "1" ? 1 : id === "7" ? 7 : 30;
+          applyPeriod(overviewPeriodPreset(days));
+        }}
+        onChangeFrom={(value) =>
+          setDraft((prev) => ({ ...prev, dateFrom: value }))
+        }
+        onChangeTo={(value) =>
+          setDraft((prev) => ({ ...prev, dateTo: value }))
+        }
+        onApply={applyDraft}
       />
-
-      <section
-        className="rounded-[14px] border border-dc-border bg-dc-surface p-4 sm:p-5"
-        aria-label="Período"
-      >
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-dc-text-muted">
-              Período
-            </h2>
-            <p className="mt-0.5 text-xs text-dc-text-secondary">
-              Analisando {periodLabel}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => applyPeriod(overviewPeriodPreset(1))}
-            >
-              Hoje
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => applyPeriod(overviewPeriodPreset(7))}
-            >
-              7 dias
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => applyPeriod(overviewPeriodPreset(30))}
-            >
-              30 dias
-            </Button>
-          </div>
-        </div>
-
-        <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
-          <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-dc-text-muted">
-            De
-            <Input
-              type="date"
-              className="mt-1.5"
-              value={draft.dateFrom}
-              onChange={(e) =>
-                setDraft((prev) => ({ ...prev, dateFrom: e.target.value }))
-              }
-            />
-          </label>
-          <label className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-dc-text-muted">
-            Até
-            <Input
-              type="date"
-              className="mt-1.5"
-              value={draft.dateTo}
-              onChange={(e) =>
-                setDraft((prev) => ({ ...prev, dateTo: e.target.value }))
-              }
-            />
-          </label>
-          <div className="flex items-end">
-            <Button type="button" size="sm" onClick={applyDraft}>
-              Aplicar
-            </Button>
-          </div>
-        </div>
-      </section>
 
       {error ? <Alert tone="critical">{error}</Alert> : null}
 
       {loading && !metrics ? (
-        <p className="text-sm text-[var(--ink-2)]">Carregando indicadores…</p>
+        <div className="space-y-4" aria-busy="true">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div
+                key={i}
+                className="h-[148px] animate-pulse rounded-[14px] border border-[var(--factory-border)] bg-[var(--factory-surface)]"
+              />
+            ))}
+          </div>
+          <div className="h-24 animate-pulse rounded-[12px] border border-[var(--factory-border)] bg-[var(--factory-surface)]" />
+          <div className="h-56 animate-pulse rounded-[12px] border border-[var(--factory-border)] bg-[var(--factory-surface)]" />
+        </div>
       ) : !metrics ? (
         <EmptyState
           title="Sem dados para o período"
@@ -203,9 +204,10 @@ export function ProductionOverviewClient() {
         />
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <StatTile
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <FactoryMetricCard
               label="Produção"
+              icon={Package}
               value={loading ? "…" : formatUnits(metrics.realizedUnits)}
               detail={
                 loading
@@ -213,8 +215,9 @@ export function ProductionOverviewClient() {
                   : `${metrics.completedLots} lote${metrics.completedLots === 1 ? "" : "s"} finalizado${metrics.completedLots === 1 ? "" : "s"}`
               }
             />
-            <StatTile
+            <FactoryMetricCard
               label="Programado × realizado"
+              icon={Target}
               value={
                 loading
                   ? "…"
@@ -229,18 +232,17 @@ export function ProductionOverviewClient() {
                     ? `${formatUnits(metrics.realizedUnits)} de ${formatUnits(metrics.plannedUnits)} programadas`
                     : "Nenhuma OP programada no período"
               }
-              tone={
-                metrics.adherencePercent == null
-                  ? "neutral"
-                  : metrics.adherencePercent >= 95
-                    ? "good"
-                    : metrics.adherencePercent >= 80
-                      ? "warning"
-                      : "critical"
+              tone={adherenceTone(metrics.adherencePercent)}
+              badge={adherenceBadge}
+              progress={
+                metrics.adherencePercent != null
+                  ? Math.min(100, metrics.adherencePercent)
+                  : null
               }
             />
-            <StatTile
-              label="Eficiência global (no prazo)"
+            <FactoryMetricCard
+              label="Eficiência global"
+              icon={Gauge}
               value={
                 loading
                   ? "…"
@@ -255,100 +257,92 @@ export function ProductionOverviewClient() {
                     ? `${metrics.timedSteps} etapa(s) com timing no período`
                     : "Sem timing suficiente no período"
               }
+              tone={metrics.onTimePercent == null ? "neutral" : "default"}
+              progress={
+                metrics.onTimePercent != null
+                  ? Math.min(100, metrics.onTimePercent)
+                  : null
+              }
             />
-            <StatTile
-              label="Rendimento (saída − perda)"
+            <FactoryMetricCard
+              label="Rendimento (saída – perda)"
+              icon={ChartNoAxesCombined}
               value={loading ? "…" : formatPct(metrics.yieldPercent)}
               detail={
                 loading
                   ? undefined
                   : `${formatUnits(metrics.lossUnits)} perdidas · ${formatBrl(metrics.lossBrl)}`
               }
-              tone={metrics.lossUnits > 0 ? "warning" : "ink"}
+              tone={yieldTone(metrics.lossUnits, metrics.yieldPercent)}
+              progress={
+                metrics.yieldPercent != null
+                  ? Math.min(100, metrics.yieldPercent)
+                  : null
+              }
             />
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <StatTile
-              label="Tempo médio do lote"
-              value={
+          <FactoryTimingSummary
+            lot={{
+              label: "Tempo médio do lote",
+              value:
                 loading
                   ? "…"
                   : metrics.avgLotMinutes != null
                     ? formatMinutes(metrics.avgLotMinutes)
-                    : "—"
-              }
-              detail={
-                loading
-                  ? undefined
-                  : metrics.lotsWithDuration > 0
-                    ? `Com base em ${metrics.lotsWithDuration} lote(s) concluído(s)`
-                    : "Sem lotes concluídos com duração no período"
-              }
-            />
-            <StatTile
-              label="Tempo médio da OP"
-              value={
+                    : "—",
+              detail:
+                metrics.lotsWithDuration > 0
+                  ? `Com base em ${metrics.lotsWithDuration} lote${metrics.lotsWithDuration === 1 ? "" : "s"} concluído${metrics.lotsWithDuration === 1 ? "" : "s"}`
+                  : "Sem lotes concluídos com duração no período",
+              variant: "lot",
+            }}
+            order={{
+              label: "Tempo médio da OP",
+              value:
                 loading
                   ? "…"
                   : metrics.avgOrderMinutes != null
                     ? formatMinutes(metrics.avgOrderMinutes)
-                    : "—"
-              }
-              detail={
-                loading
-                  ? undefined
-                  : metrics.ordersWithDuration > 0
-                    ? `Com base em ${metrics.ordersWithDuration} OP(s) com lote(s) finalizado(s)`
-                    : "Sem OPs com duração no período"
-              }
-            />
+                    : "—",
+              detail:
+                metrics.ordersWithDuration > 0
+                  ? `Com base em ${metrics.ordersWithDuration} OP${metrics.ordersWithDuration === 1 ? "" : "s"} com lote${metrics.ordersWithDuration === 1 ? "" : "s"} finalizado${metrics.ordersWithDuration === 1 ? "" : "s"}`
+                  : "Sem OPs com duração no período",
+              variant: "order",
+            }}
+          />
+
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-3 lg:gap-3">
+            <div className="min-w-0 lg:col-span-1">
+              <FactoryProductionTrend
+                empty="Sem saídas ou perdas no período."
+                production={metrics.productionByDay}
+                losses={metrics.lossByDay}
+              />
+            </div>
+            <div className="min-w-0 lg:col-span-1">
+              <FactoryStageTimingChart
+                empty="Sem etapas concluídas com duração neste período."
+                bars={metrics.avgMinutesByStep}
+              />
+            </div>
+            <div className="flex min-w-0 flex-col gap-3 lg:col-span-1">
+              <FactoryShiftDistribution
+                empty="Nenhuma saída de embalagem neste período."
+                slices={metrics.productionByShift}
+              />
+              <FactoryProductRanking
+                empty="Nenhuma saída de embalagem neste período."
+                bars={metrics.productionByProduct}
+              />
+            </div>
           </div>
 
-          <div className="grid gap-4">
-            <OverviewLineChart
-              title="Produção e perdas por data"
-              empty="Sem saídas ou perdas no período."
-              series={[
-                {
-                  id: "production",
-                  label: "Produção",
-                  color: "var(--accent)",
-                  points: metrics.productionByDay,
-                },
-                {
-                  id: "loss",
-                  label: "Perdas",
-                  color: "var(--critical)",
-                  points: metrics.lossByDay,
-                },
-              ]}
-            />
-          </div>
-
-          <div className="grid gap-4 lg:grid-cols-2">
-            <OverviewBarChart
-              title="Onde se perde mais (etapa)"
-              empty="Nenhuma perda apontada neste período."
-              bars={metrics.lossByStep}
-            />
-            <OverviewBarChart
-              title="Produção por produto"
-              empty="Nenhuma saída de embalagem neste período."
-              bars={metrics.productionByProduct}
-              hideZeros
-            />
-            <OverviewColumnChart
-              title="Tempo médio por etapa"
-              empty="Sem etapas concluídas com duração neste período."
-              bars={metrics.avgMinutesByStep}
-            />
-            <OverviewDonutChart
-              title="Produção por turno"
-              empty="Nenhuma saída de embalagem neste período."
-              slices={metrics.productionByShift}
-            />
-          </div>
+          <FactoryStageLosses
+            bars={metrics.lossByStep}
+            lossUnits={metrics.lossUnits}
+          />
         </>
       )}
     </div>

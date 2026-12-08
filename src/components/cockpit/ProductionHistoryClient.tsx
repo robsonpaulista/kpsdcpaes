@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ProductionListFiltersPanel } from "@/components/cockpit/ProductionListFilters";
-import { CockpitPageHeader } from "@/components/shared/CockpitUi";
+import { ProductionRecordsSubnav } from "@/components/cockpit/ProductionRecordsSubnav";
 import { ProductThumbnail } from "@/components/shared/ProductThumbnail";
 import { StatusBadge } from "@/components/ui";
+import { useCockpitPageTitle } from "@/hooks/useCockpitPageTitle";
 import { useFactoryLiveReload } from "@/hooks/useFactoryLiveReload";
 import { getFirestoreDb, isFirebaseConfigured } from "@/lib/firebase/client";
 import { formatDateBr } from "@/lib/format/date";
@@ -35,6 +36,7 @@ function formatUnits(value: number | null | undefined): string {
  * Histórico de produção — lotes e OPs concluídos, com filtros.
  */
 export function ProductionHistoryClient() {
+  useCockpitPageTitle("Produção", "Desempenho e execução industrial");
   const [lots, setLots] = useState<ProductionLot[]>([]);
   const [orders, setOrders] = useState<ProductionOrder[]>([]);
   const [catalog, setCatalog] = useState<Product[]>([]);
@@ -196,10 +198,7 @@ export function ProductionHistoryClient() {
 
   return (
     <div className="space-y-6">
-      <CockpitPageHeader
-        title="Histórico"
-        description="Lotes e ordens concluídos ou cancelados"
-      />
+      <ProductionRecordsSubnav />
 
       <ProductionListFiltersPanel
         filters={filters}

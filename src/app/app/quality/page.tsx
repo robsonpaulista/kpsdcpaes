@@ -1,5 +1,10 @@
-import { QualityHubClient } from "@/components/quality/QualityHubClient";
+import { Suspense } from "react";
+import { QualityCenter } from "@/components/quality/QualityCenter";
 
 export default function QualityPage() {
-  return <QualityHubClient />;
+  return (
+    <Suspense fallback={null}>
+      <QualityCenter />
+    </Suspense>
+  );
 }

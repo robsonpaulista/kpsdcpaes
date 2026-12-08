@@ -6,7 +6,7 @@ export default function ProductionLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 lg:space-y-[18px]">
       <ProductionSubnav />
       {children}
     </div>

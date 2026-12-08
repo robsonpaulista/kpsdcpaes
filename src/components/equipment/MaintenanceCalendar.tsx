@@ -14,10 +14,14 @@ const WEEKDAYS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 const MAX_CHIPS = 3;
 
 const chipTone: Record<MaintenanceDisplayTone, string> = {
-  critical: "border-[var(--critical)] bg-[var(--critical-bg)] text-[var(--critical)]",
-  warning: "border-[var(--warning)] bg-[var(--warning-bg)] text-[var(--warning)]",
-  good: "border-transparent bg-[var(--good-bg)] text-[var(--good)]",
-  neutral: "border-[var(--border)] bg-[var(--surface-2)] text-[var(--ink)]",
+  critical:
+    "border-[color-mix(in_srgb,var(--factory-danger)_35%,var(--factory-border))] bg-[color-mix(in_srgb,var(--factory-danger)_10%,white)] text-[var(--factory-danger)]",
+  warning:
+    "border-[color-mix(in_srgb,var(--factory-warning)_35%,var(--factory-border))] bg-[color-mix(in_srgb,var(--factory-warning)_10%,white)] text-[var(--factory-warning)]",
+  good:
+    "border-transparent bg-[color-mix(in_srgb,var(--factory-success)_12%,white)] text-[var(--factory-success)]",
+  neutral:
+    "border-[var(--factory-border)] bg-[var(--factory-brand-surface)] text-[var(--factory-brand-dark)]",
 };
 
 export type CalendarMonth = { year: number; month: number };
@@ -27,7 +31,10 @@ export function currentCalendarMonth(): CalendarMonth {
   return { year: now.getFullYear(), month: now.getMonth() };
 }
 
-export function shiftCalendarMonth(value: CalendarMonth, delta: number): CalendarMonth {
+export function shiftCalendarMonth(
+  value: CalendarMonth,
+  delta: number,
+): CalendarMonth {
   const d = new Date(value.year, value.month + delta, 1);
   return { year: d.getFullYear(), month: d.getMonth() };
 }
@@ -41,7 +48,13 @@ function monthGrid(value: CalendarMonth): string[] {
   const trailing = 6 - ((last.getDay() + 6) % 7);
   const total = offset + last.getDate() + trailing;
   return Array.from({ length: total }, (_, i) =>
-    localDayKey(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)),
+    localDayKey(
+      new Date(
+        start.getFullYear(),
+        start.getMonth(),
+        start.getDate() + i,
+      ),
+    ),
   );
 }
 
@@ -84,36 +97,51 @@ export function MaintenanceCalendar({
     return map;
   }, [maintenance]);
 
-  const title = new Date(month.year, month.month, 1).toLocaleDateString("pt-BR", {
-    month: "long",
-    year: "numeric",
-  });
+  const title = new Date(month.year, month.month, 1).toLocaleDateString(
+    "pt-BR",
+    {
+      month: "long",
+      year: "numeric",
+    },
+  );
 
   return (
-    <section className="rounded-[14px] border border-dc-border bg-dc-surface p-4 sm:p-5">
+    <section className="rounded-[14px] border border-[var(--factory-border)] bg-[var(--factory-surface)] p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-base font-semibold capitalize tracking-tight text-[var(--ink)]">
+        <h2 className="text-base font-semibold capitalize tracking-tight text-[var(--factory-text-primary)]">
           {title}
         </h2>
         <div className="flex gap-2">
-          <Button variant="secondary" size="sm" onClick={() => onMonthChange(shiftCalendarMonth(month, -1))}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => onMonthChange(shiftCalendarMonth(month, -1))}
+          >
             ←
           </Button>
-          <Button variant="secondary" size="sm" onClick={() => onMonthChange(currentCalendarMonth())}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => onMonthChange(currentCalendarMonth())}
+          >
             Hoje
           </Button>
-          <Button variant="secondary" size="sm" onClick={() => onMonthChange(shiftCalendarMonth(month, 1))}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => onMonthChange(shiftCalendarMonth(month, 1))}
+          >
             →
           </Button>
         </div>
       </div>
 
-      <div className="mt-4 overflow-x-auto">
-        <div className="grid min-w-[720px] grid-cols-7 gap-px overflow-hidden rounded-[12px] border border-[var(--border)] bg-[var(--border)]">
+      <div className="mt-4 min-w-0">
+        <div className="grid grid-cols-7 gap-px overflow-hidden rounded-[12px] border border-[var(--factory-border)] bg-[var(--factory-border)]">
           {WEEKDAYS.map((w) => (
             <div
               key={w}
-              className="bg-[var(--surface-2)] px-2 py-1.5 text-center text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]"
+              className="bg-[var(--factory-neutral-bg)] px-1 py-1.5 text-center text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--factory-text-muted)] sm:px-2"
             >
               {w}
             </div>
@@ -126,8 +154,8 @@ export function MaintenanceCalendar({
               <div
                 key={key}
                 className={cn(
-                  "group flex min-h-[104px] flex-col gap-1 bg-[var(--surface)] p-1.5",
-                  !inMonth && "bg-[color-mix(in_srgb,var(--surface-2)_60%,var(--surface))]",
+                  "group flex min-h-[84px] flex-col gap-1 bg-[var(--factory-surface)] p-1 sm:min-h-[96px] sm:p-1.5",
+                  !inMonth && "bg-[var(--factory-neutral-bg)]/60",
                 )}
               >
                 <div className="flex items-center justify-between">
@@ -135,10 +163,10 @@ export function MaintenanceCalendar({
                     className={cn(
                       "inline-flex size-6 items-center justify-center rounded-full font-mono text-xs tabular-nums",
                       isToday
-                        ? "bg-[var(--ink)] font-semibold text-[var(--bg)]"
+                        ? "bg-[var(--factory-brand-dark)] font-semibold text-white"
                         : inMonth
-                          ? "text-[var(--ink)]"
-                          : "text-[var(--muted)]",
+                          ? "text-[var(--factory-text-primary)]"
+                          : "text-[var(--factory-text-muted)]",
                     )}
                   >
                     {Number(key.slice(8, 10))}
@@ -147,7 +175,7 @@ export function MaintenanceCalendar({
                     <button
                       type="button"
                       onClick={() => onDayClick(key)}
-                      className="rounded px-1 text-sm leading-none text-[var(--muted)] opacity-0 transition-opacity hover:text-[var(--accent-strong)] group-hover:opacity-100 focus:opacity-100"
+                      className="rounded px-1 text-sm leading-none text-[var(--factory-text-muted)] opacity-0 transition-opacity hover:text-[var(--factory-brand-dark)] group-hover:opacity-100 focus:opacity-100"
                       aria-label={`Agendar em ${key}`}
                       title="Agendar neste dia"
                     >
@@ -161,21 +189,22 @@ export function MaintenanceCalendar({
                     type="button"
                     onClick={() => onSelect(m)}
                     className={cn(
-                      "w-full truncate rounded-md border px-1.5 py-0.5 text-left text-[11px] font-medium transition-shadow",
+                      "w-full truncate rounded-md border px-1.5 py-0.5 text-left text-[10px] font-medium transition-shadow sm:text-[11px]",
                       chipTone[maintenanceTone(m, todayKey)],
-                      selectedId === m.id && "ring-2 ring-[var(--accent)]",
+                      selectedId === m.id &&
+                        "ring-2 ring-[var(--factory-brand)]",
                     )}
                     title={`${m.equipmentCode} · ${m.title}`}
                   >
                     {m.scheduledTime ? `${m.scheduledTime} ` : ""}
-                    <span className="font-mono">{m.equipmentCode}</span> · {m.title}
+                    <span className="font-mono">{m.equipmentCode}</span>
                   </button>
                 ))}
                 {items.length > MAX_CHIPS ? (
                   <button
                     type="button"
                     onClick={() => onSelect(items[MAX_CHIPS]!)}
-                    className="text-left text-[11px] text-[var(--muted)] hover:text-[var(--accent-strong)]"
+                    className="text-left text-[11px] text-[var(--factory-text-muted)] hover:text-[var(--factory-brand-dark)]"
                   >
                     +{items.length - MAX_CHIPS} mais
                   </button>
@@ -186,17 +215,23 @@ export function MaintenanceCalendar({
         </div>
       </div>
 
-      <div className="mt-3 flex flex-wrap gap-3 text-[11px] text-[var(--ink-2)]">
-        <Legend tone="neutral" label="Agendada" />
+      <div className="mt-3 flex flex-wrap gap-3 text-[11px] text-[var(--factory-text-secondary)]">
+        <Legend tone="neutral" label="Preventiva" />
         <Legend tone="warning" label="Em execução" />
-        <Legend tone="critical" label="Atrasada" />
+        <Legend tone="critical" label="Atrasada / corretiva" />
         <Legend tone="good" label="Concluída" />
       </div>
     </section>
   );
 }
 
-function Legend({ tone, label }: { tone: MaintenanceDisplayTone; label: string }) {
+function Legend({
+  tone,
+  label,
+}: {
+  tone: MaintenanceDisplayTone;
+  label: string;
+}) {
   return (
     <span className="inline-flex items-center gap-1.5">
       <span className={cn("inline-block size-3 rounded border", chipTone[tone])} />

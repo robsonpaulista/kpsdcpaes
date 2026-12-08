@@ -13,7 +13,7 @@ type BrandMarkProps = {
  * Marca oficial DC Pães — mesma logomarca da Visão Geral / sidebar.
  */
 export function BrandMark({
-  href = "/app/cockpit",
+  href = "/app",
   tone = "light",
   size = "md",
   showWordmark = true,

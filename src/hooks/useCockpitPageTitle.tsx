@@ -10,7 +10,9 @@ import {
 
 type CockpitPageTitleContextValue = {
   pageTitle: string | null;
+  pageSubtitle: string | null;
   setPageTitle: (title: string | null) => void;
+  setPageSubtitle: (subtitle: string | null) => void;
 };
 
 const CockpitPageTitleContext =
@@ -18,9 +20,12 @@ const CockpitPageTitleContext =
 
 export function CockpitPageTitleProvider({ children }: { children: ReactNode }) {
   const [pageTitle, setPageTitle] = useState<string | null>(null);
+  const [pageSubtitle, setPageSubtitle] = useState<string | null>(null);
 
   return (
-    <CockpitPageTitleContext.Provider value={{ pageTitle, setPageTitle }}>
+    <CockpitPageTitleContext.Provider
+      value={{ pageTitle, pageSubtitle, setPageTitle, setPageSubtitle }}
+    >
       {children}
     </CockpitPageTitleContext.Provider>
   );
@@ -36,11 +41,18 @@ export function useCockpitPageTitleState(): CockpitPageTitleContextValue {
   return ctx;
 }
 
-/** Publica o título da página na topbar; limpa ao desmontar. */
-export function useCockpitPageTitle(title: string): void {
-  const { setPageTitle } = useCockpitPageTitleState();
+/** Publica o título (e subtítulo opcional) na topbar; limpa ao desmontar. */
+export function useCockpitPageTitle(
+  title: string,
+  subtitle?: string | null,
+): void {
+  const { setPageTitle, setPageSubtitle } = useCockpitPageTitleState();
   useLayoutEffect(() => {
     setPageTitle(title);
-    return () => setPageTitle(null);
-  }, [setPageTitle, title]);
+    setPageSubtitle(subtitle ?? null);
+    return () => {
+      setPageTitle(null);
+      setPageSubtitle(null);
+    };
+  }, [setPageTitle, setPageSubtitle, title, subtitle]);
 }
