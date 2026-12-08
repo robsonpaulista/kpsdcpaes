@@ -16,6 +16,8 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
+import { useDemoMenuSpotlight } from "@/hooks/useDemoMenuSpotlight";
+import { FactoryDemoFlowchart } from "./FactoryDemoFlowchart";
 import { FACTORY_DEMO_STEPS } from "./factory-demo-flow";
 import "@/components/pcp/pcp.css";
 
@@ -24,7 +26,7 @@ const FOCUSABLE =
 
 /**
  * Tour Demo do Factory OS — explica o fluxo ERP → chão → qualidade →
- * equipamentos → cockpit → rastreabilidade, com atalho para cada módulo.
+ * equipamentos → cockpit → rastreabilidade, animando o menu lateral.
  */
 export function FactoryDemoTour({
   open,
@@ -35,6 +37,7 @@ export function FactoryDemoTour({
 }) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
+  const { setSpotlight } = useDemoMenuSpotlight();
   const [index, setIndex] = useState(0);
   const total = FACTORY_DEMO_STEPS.length;
   const step = FACTORY_DEMO_STEPS[index]!;
@@ -46,6 +49,15 @@ export function FactoryDemoTour({
     if (!open) return;
     setIndex(0);
   }, [open]);
+
+  useEffect(() => {
+    if (!open) {
+      setSpotlight(null);
+      return;
+    }
+    setSpotlight({ active: true, href: step.menuHref });
+    return () => setSpotlight(null);
+  }, [open, step.menuHref, setSpotlight]);
 
   useEffect(() => {
     if (!open) return;
@@ -103,7 +115,7 @@ export function FactoryDemoTour({
   return (
     <div className="fixed inset-0 z-50" onKeyDown={onKeyDown}>
       <div
-        className="absolute inset-0 bg-[color-mix(in_srgb,var(--factory-text-primary)_34%,transparent)]"
+        className="absolute inset-y-0 right-0 bg-[color-mix(in_srgb,var(--factory-text-primary)_34%,transparent)] left-[var(--panel-width)]"
         onClick={onClose}
         aria-hidden
       />
@@ -113,7 +125,11 @@ export function FactoryDemoTour({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="pcp-enter absolute left-1/2 top-1/2 flex max-h-[min(84vh,720px)] w-[min(100%-2rem,36rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[16px] border border-[var(--factory-border)] bg-[var(--factory-surface)] shadow-[0_24px_64px_-20px_rgba(35,28,20,0.45)] outline-none"
+        className={`pcp-enter absolute top-1/2 left-[max(1rem,calc(var(--panel-width)+(100%-var(--panel-width))/2))] flex max-h-[min(88vh,760px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[16px] border border-[var(--factory-border)] bg-[var(--factory-surface)] shadow-[0_24px_64px_-20px_rgba(35,28,20,0.45)] outline-none ${
+          step.showFlowchart
+            ? "w-[min(100%-2rem,40rem)]"
+            : "w-[min(100%-2rem,36rem)]"
+        }`}
       >
         <header className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--factory-border)] px-5 py-4 sm:px-6">
           <div className="min-w-0">
@@ -184,6 +200,14 @@ export function FactoryDemoTour({
           <p className="mt-4 text-[14px] leading-relaxed text-[var(--factory-text-secondary)]">
             {step.detail}
           </p>
+
+          {step.menuTip ? (
+            <p className="mt-3 text-[13px] font-medium leading-snug text-[var(--factory-brand-dark)]">
+              {step.menuTip}
+            </p>
+          ) : null}
+
+          {step.showFlowchart ? <FactoryDemoFlowchart /> : null}
 
           <Link
             href={step.href}

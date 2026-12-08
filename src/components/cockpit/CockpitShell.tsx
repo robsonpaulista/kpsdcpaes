@@ -35,6 +35,10 @@ import {
   CockpitPageTitleProvider,
   useCockpitPageTitleState,
 } from "@/hooks/useCockpitPageTitle";
+import {
+  DemoMenuSpotlightProvider,
+  useDemoMenuSpotlight,
+} from "@/hooks/useDemoMenuSpotlight";
 import { useRequireAuth } from "@/hooks/useRequireAuth";
 import { getFirebaseAuth } from "@/lib/firebase/client";
 import type { FactoryCapability } from "@/domain/access/roles";
@@ -161,6 +165,8 @@ function CockpitShellInner({ children }: { children: React.ReactNode }) {
     useFactoryRole();
   const { user } = useRequireAuth();
   const pathname = usePathname();
+  const { active: demoSpotlightActive, href: demoHighlightHref } =
+    useDemoMenuSpotlight();
   const opsNav = NAV_OPS.filter((item) => can(item.capability));
   const adminNav = NAV_ADMIN.filter((item) => can(item.capability));
 
@@ -192,6 +198,17 @@ function CockpitShellInner({ children }: { children: React.ReactNode }) {
     return () => window.clearInterval(id);
   }, []);
 
+  useEffect(() => {
+    if (!demoSpotlightActive || !demoHighlightHref) return;
+    const id = window.setTimeout(() => {
+      const el = document.querySelector<HTMLElement>(
+        `[data-demo-nav="${CSS.escape(demoHighlightHref)}"]`,
+      );
+      el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }, 220);
+    return () => window.clearTimeout(id);
+  }, [demoSpotlightActive, demoHighlightHref]);
+
   function toggleSidebar() {
     setCollapsed((prev) => {
       const next = !prev;
@@ -208,7 +225,7 @@ function CockpitShellInner({ children }: { children: React.ReactNode }) {
     await signOut(getFirebaseAuth());
   }
 
-  const expanded = ready ? !collapsed : true;
+  const expanded = ready ? demoSpotlightActive || !collapsed : true;
   const initials = userInitials(user?.email);
   const { pageTitle: pageTitleOverride, pageSubtitle: pageSubtitleOverride } =
     useCockpitPageTitleState();
@@ -221,12 +238,16 @@ function CockpitShellInner({ children }: { children: React.ReactNode }) {
     return items.map((item) => {
       const Icon = item.icon;
       const active = navActive(pathname, item.href, item.exact);
+      const demoHighlight =
+        demoSpotlightActive && demoHighlightHref === item.href;
       return (
         <Link
           key={item.href}
           href={item.href}
           title={item.label}
           data-active={active ? "true" : "false"}
+          data-demo-nav={item.href}
+          data-demo-highlight={demoHighlight ? "true" : "false"}
           className="dc-sidebar-nav-item"
         >
           <Icon className="size-[18px] shrink-0" strokeWidth={1.75} aria-hidden />
@@ -240,12 +261,19 @@ function CockpitShellInner({ children }: { children: React.ReactNode }) {
     });
   }
 
+  const floorDemoHighlight =
+    demoSpotlightActive && demoHighlightHref === "/app/floor";
+
   return (
     <div className="dc-app-bg flex h-dvh overflow-hidden">
       <aside
         id="dc-cockpit-sidebar"
         className="dc-sidebar"
         data-collapsed={expanded ? "false" : "true"}
+        data-demo-spotlight={demoSpotlightActive ? "true" : "false"}
+        data-demo-has-target={
+          demoSpotlightActive && demoHighlightHref ? "true" : "false"
+        }
         aria-label="Navegação do Cockpit"
       >
         <div
@@ -308,6 +336,8 @@ function CockpitShellInner({ children }: { children: React.ReactNode }) {
           <Link
             href="/app/floor"
             title="Chão de fábrica"
+            data-demo-nav="/app/floor"
+            data-demo-highlight={floorDemoHighlight ? "true" : "false"}
             className="dc-sidebar-nav-item"
           >
             <Factory className="size-[18px] shrink-0" strokeWidth={1.75} aria-hidden />
@@ -442,7 +472,9 @@ export function CockpitShell({ children }: { children: React.ReactNode }) {
       <FactoryRoleProvider>
         <AuditGuard />
         <CockpitPageTitleProvider>
-          <CockpitShellInner>{children}</CockpitShellInner>
+          <DemoMenuSpotlightProvider>
+            <CockpitShellInner>{children}</CockpitShellInner>
+          </DemoMenuSpotlightProvider>
         </CockpitPageTitleProvider>
       </FactoryRoleProvider>
     </AuthGate>

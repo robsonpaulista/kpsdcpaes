@@ -3,6 +3,7 @@ import {
   Boxes,
   ClipboardList,
   Factory,
+  GitBranch,
   PackageCheck,
   ShieldCheck,
   Tablet,
@@ -17,6 +18,15 @@ export type FactoryDemoStep = {
   href: string;
   cta: string;
   icon: LucideIcon;
+  /**
+   * Item do menu lateral a destacar nesta etapa.
+   * `null` = só abre/expande o menu (visão geral).
+   */
+  menuHref: string | null;
+  /** Dica curta opcional (aba, seção). */
+  menuTip?: string;
+  /** Primeiro card: mostra o fluxograma dos processos. */
+  showFlowchart?: boolean;
 };
 
 /**
@@ -24,6 +34,19 @@ export type FactoryDemoStep = {
  * Não altera regras de negócio; só orienta o usuário pelos módulos reais.
  */
 export const FACTORY_DEMO_STEPS: ReadonlyArray<FactoryDemoStep> = [
+  {
+    id: "overview",
+    title: "Fluxograma dos processos",
+    summary: "Visão ponta a ponta do Factory OS.",
+    detail:
+      "A OP nasce no ERP da empresa, entra no PCP, vira lote no chão, passa por qualidade e equipamentos, e termina rastreada. Os próximos passos abrem o menu e destacam cada página.",
+    href: "/app/pcp",
+    cta: "Começar pelo PCP",
+    icon: GitBranch,
+    menuHref: null,
+    menuTip: "Olhe o menu à esquerda — ele vai se abrir e destacar cada módulo.",
+    showFlowchart: true,
+  },
   {
     id: "erp",
     title: "Importar ordem de produção",
@@ -33,6 +56,7 @@ export const FACTORY_DEMO_STEPS: ReadonlyArray<FactoryDemoStep> = [
     href: "/app/pcp",
     cta: "Abrir PCP",
     icon: ClipboardList,
+    menuHref: "/app/pcp",
   },
   {
     id: "release",
@@ -43,6 +67,7 @@ export const FACTORY_DEMO_STEPS: ReadonlyArray<FactoryDemoStep> = [
     href: "/app/pcp",
     cta: "Ver programação",
     icon: PackageCheck,
+    menuHref: "/app/pcp",
   },
   {
     id: "floor",
@@ -53,6 +78,8 @@ export const FACTORY_DEMO_STEPS: ReadonlyArray<FactoryDemoStep> = [
     href: "/app/floor",
     cta: "Abrir Floor",
     icon: Tablet,
+    menuHref: "/app/floor",
+    menuTip: "No menu, fica no final da lista — Chão de fábrica.",
   },
   {
     id: "quality",
@@ -63,6 +90,7 @@ export const FACTORY_DEMO_STEPS: ReadonlyArray<FactoryDemoStep> = [
     href: "/app/quality",
     cta: "Abrir Qualidade",
     icon: ShieldCheck,
+    menuHref: "/app/quality",
   },
   {
     id: "equipment",
@@ -73,6 +101,8 @@ export const FACTORY_DEMO_STEPS: ReadonlyArray<FactoryDemoStep> = [
     href: "/app/equipment",
     cta: "Abrir Equipamentos",
     icon: Wrench,
+    menuHref: "/app/equipment",
+    menuTip: "O monitor 3D da planta fica em Visão Geral → aba Planta.",
   },
   {
     id: "cockpit",
@@ -83,6 +113,8 @@ export const FACTORY_DEMO_STEPS: ReadonlyArray<FactoryDemoStep> = [
     href: "/app/cockpit",
     cta: "Abrir Visão Geral",
     icon: Factory,
+    menuHref: "/app/cockpit",
+    menuTip: "Produção ao vivo também em Produção, logo abaixo.",
   },
   {
     id: "trace",
@@ -93,5 +125,6 @@ export const FACTORY_DEMO_STEPS: ReadonlyArray<FactoryDemoStep> = [
     href: "/app/traceability",
     cta: "Abrir Rastreabilidade",
     icon: Boxes,
+    menuHref: "/app/traceability",
   },
 ];
